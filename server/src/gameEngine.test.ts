@@ -157,7 +157,8 @@ describe('Karanlık Masa — Symmetrical 11x11 (40-Tile) Game Engine', () => {
     expect(recon.ok && recon.reconnected && recon.player?.id === host.id).toBe(true);
 
     expect(startGame(room, host.id).ok).toBe(true);
-    expect(host.role).toBe('banker');
+    const banker = room.players.find((p) => p.role === 'banker');
+    expect(banker && !banker.isBot).toBe(true);
     expect(room.tiles[1].name).toBe('Bizim Kahve');
   });
 
@@ -194,11 +195,19 @@ describe('Karanlık Masa — Symmetrical 11x11 (40-Tile) Game Engine', () => {
     expect(room.tiles[3].houses).toBe(1);
     expect(room.tiles[4].houses).toBe(1);
 
-    // 5. Solo monopoly test on Group 9 (tiles 38 Bağdat Cad. & 39 Sarıyer Yalı)
+    // 5. Solo monopoly + 4 houses + Hotel (level 5) test on Group 9 (tiles 38 Bağdat Cad. & 39 Sarıyer Yalı)
     room.tiles[38].owners = [{ playerId: p0.id, percentage: 100 }];
     expect(buildHouse(room, p0.id, 38).ok).toBe(false); // missing tile 39
     room.tiles[39].owners = [{ playerId: p0.id, percentage: 100 }];
-    expect(buildHouse(room, p0.id, 38).ok).toBe(true); // solo complete -> unlocked!
+    // Build 4 houses + 1 Hotel on Bağdat Cad. (baseRent 98, houseCost 210, hotelCost 315)
+    expect(buildHouse(room, p0.id, 38).ok).toBe(true); // 1 ev
+    expect(buildHouse(room, p0.id, 38).ok).toBe(true); // 2 ev
+    expect(buildHouse(room, p0.id, 38).ok).toBe(true); // 3 ev
+    expect(buildHouse(room, p0.id, 38).ok).toBe(true); // 4 ev
+    expect(buildHouse(room, p0.id, 38).ok).toBe(true); // 🏨 1 Otel!
+    expect(room.tiles[38].houses).toBe(5);
+    expect(calculateTileRent(room.tiles[38], room.tiles)).toBe(Math.round(98 * 9.5)); // 931M!
+    expect(buildHouse(room, p0.id, 38).ok).toBe(false); // max level reached!
   });
 
   it('scales transit rent across 1..4 owned transit hubs', () => {

@@ -134,9 +134,13 @@ export const BoardGrid: React.FC<BoardGridProps> = ({
                 </span>
               </div>
 
-              {/* Price or Houses */}
+              {/* Price or Houses / Hotel */}
               <div className="w-full flex items-center justify-between px-[1px] min-h-[8px]">
-                {tile.houses > 0 ? (
+                {tile.houses === 5 ? (
+                  <span className="flex items-center text-[6px] font-extrabold text-[#B8873D]">
+                    🏨
+                  </span>
+                ) : tile.houses > 0 ? (
                   <span className="flex items-center text-[5.8px] font-extrabold text-[#5F8575]">
                     <Home className="w-[6.5px] h-[6.5px] mr-[0.5px] fill-current" />
                     {tile.houses}

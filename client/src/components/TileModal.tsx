@@ -1,6 +1,13 @@
 import React, { useState } from 'react';
 import { X, Home, Handshake, EyeOff, ShoppingBag, Banknote, Lock } from 'lucide-react';
-import { calculateTileRent, canBuildHouseOnTile } from '@shared/board';
+import {
+  calculateTileRent,
+  canBuildHouseOnTile,
+  getHotelCost,
+  getNextBuildCost,
+  getTileRentSchedule,
+  MAX_BUILDING_LEVEL,
+} from '@shared/board';
 import { RoomPublicState, TileState } from '@shared/types';
 
 interface TileModalProps {
@@ -50,6 +57,10 @@ export const TileModal: React.FC<TileModalProps> = ({
   );
 
   const rent = calculateTileRent(tile, room.tiles);
+  const rentSchedule = getTileRentSchedule(tile);
+  const nextBuildCost = getNextBuildCost(tile);
+  const hotelCost = getHotelCost(tile);
+  const isNextHotel = tile.houses === 4;
   const houseCheck =
     tile.type === 'district'
       ? canBuildHouseOnTile(tile, room.tiles, room.myPlayerId)
@@ -164,10 +175,59 @@ export const TileModal: React.FC<TileModalProps> = ({
                     {tile.type === 'district' ? 'Evler' : 'Bonus'}
                   </div>
                   <div className="text-sm font-extrabold text-[#D4A359]">
-                    {tile.type === 'district' ? `${tile.houses}/4 🏠` : '4 Hat'}
+                    {tile.type === 'district'
+                      ? tile.houses === MAX_BUILDING_LEVEL
+                        ? '🏨 Otel'
+                        : `${tile.houses}/4 🏠`
+                      : '4 Hat'}
                   </div>
                 </div>
               </div>
+
+              {/* Complete Rent & Earning Schedule (Arsa / 1-4 Ev / Otel or 1-4 Transit) */}
+              {rentSchedule.length > 0 && (
+                <div className="p-2.5 rounded-xl bg-[#FAF7F2] border border-[#E8E1D5] space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px] font-extrabold text-[#2C3531]">
+                    <span>Kira Kazanç Tablosu</span>
+                    {tile.type === 'district' && tile.houseCost && (
+                      <span className="text-[10px] font-bold text-[#6B7671]">
+                        Ev: {tile.houseCost}M • Otel: {hotelCost}M
+                      </span>
+                    )}
+                  </div>
+                  <div
+                    className={`grid gap-1 ${
+                      tile.type === 'district' ? 'grid-cols-3' : 'grid-cols-4'
+                    }`}
+                  >
+                    {rentSchedule.map((tier) => {
+                      const isCurrentLevel =
+                        tile.type === 'district'
+                          ? tile.owners.length > 0 && tile.houses === tier.level
+                          : tile.owners.length > 0 && rent === tier.rent;
+                      return (
+                        <div
+                          key={tier.level}
+                          className={`px-1.5 py-1 rounded-lg border text-center ${
+                            isCurrentLevel
+                              ? tier.level === 5
+                                ? 'bg-[#FBF3E4] border-[#D4A359] text-[#8A6120]'
+                                : 'bg-[#EBF2EE] border-[#5F8575] text-[#3B5B4E]'
+                              : 'bg-white border-[#EAE2D6] text-[#5E6A64]'
+                          }`}
+                        >
+                          <div className="text-[9.5px] font-bold leading-tight">
+                            {tier.label}
+                          </div>
+                          <div className="text-[11px] font-extrabold text-[#2C3531]">
+                            {tier.rent}M
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {/* Color Group Monopoly / Partnership Status */}
               {tile.type === 'district' && houseCheck && houseCheck.groupTiles.length > 0 && (
@@ -407,7 +467,9 @@ export const TileModal: React.FC<TileModalProps> = ({
                         onBuyTile(tile.id, isAuction);
                         onClose();
                       }}
-                      disabled={(me?.cash || 0) < effectivePrice}
+                      disabled={
+                        (me?.cash || 0) + (room.bankerSecret?.stash || 0) < effectivePrice
+                      }
                       className="w-full py-2.5 rounded-xl bg-[#5F8575] hover:bg-[#4B6B5E] disabled:opacity-40 text-white text-xs font-extrabold flex items-center justify-center gap-1.5"
                     >
                       <ShoppingBag className="w-4 h-4" />
@@ -415,7 +477,7 @@ export const TileModal: React.FC<TileModalProps> = ({
                     </button>
                   )}
 
-                  {myHolding && tile.type === 'district' && tile.houses < 4 && tile.houseCost && (
+                  {myHolding && tile.type === 'district' && tile.houses < MAX_BUILDING_LEVEL && tile.houseCost && (
                     houseCheck?.allowed ? (
                       <button
                         type="button"
@@ -423,10 +485,16 @@ export const TileModal: React.FC<TileModalProps> = ({
                           onBuildHouse(tile.id);
                           onClose();
                         }}
-                        className="w-full py-2.5 rounded-xl bg-[#5F8575] hover:bg-[#4B6B5E] text-white text-xs font-extrabold flex items-center justify-center gap-1.5"
+                        className={`w-full py-2.5 rounded-xl text-white text-xs font-extrabold flex items-center justify-center gap-1.5 ${
+                          isNextHotel
+                            ? 'bg-[#D4A359] hover:bg-[#B8873D]'
+                            : 'bg-[#5F8575] hover:bg-[#4B6B5E]'
+                        }`}
                       >
                         <Home className="w-4 h-4" />
-                        Ev Dik (Toplam {tile.houseCost}M — Hisseye Bölünür)
+                        {isNextHotel
+                          ? `🏨 Otel Dik (Toplam ${nextBuildCost}M — Hisseye Bölünür)`
+                          : `Ev Dik (${tile.houses + 1}/4 • Toplam ${nextBuildCost}M)`}
                       </button>
                     ) : firstRivalOwner && canProposeExistingPartner ? (
                       <button
@@ -442,12 +510,12 @@ export const TileModal: React.FC<TileModalProps> = ({
                         className="w-full py-2.5 rounded-xl bg-[#D4A359] hover:bg-[#B8873D] text-white text-xs font-extrabold flex items-center justify-center gap-1.5"
                       >
                         <Handshake className="w-4 h-4" />
-                        {firstRivalOwner.name.replace(' (Bot)', '')} ile Ortaklık Kurup Ev Kilidini Aç
+                        {firstRivalOwner.name.replace(' (Bot)', '')} ile Ortaklık Kurup İnşaat Kilidini Aç
                       </button>
                     ) : (
                       <div className="w-full py-2 px-3 rounded-xl bg-[#F5F2EC] border border-[#E5DDD0] text-[#7A847F] text-[11px] font-bold flex items-center justify-center gap-1.5">
                         <Lock className="w-3.5 h-3.5 shrink-0" />
-                        Ev Dikmek İçin Tüm Renk Grubu Tamamlanmalı
+                        Ev / Otel Dikmek İçin Tüm Renk Grubu Tamamlanmalı
                       </div>
                     )
                   )}
@@ -500,7 +568,9 @@ export const TileModal: React.FC<TileModalProps> = ({
                           }}
                           className="py-2 rounded-xl bg-[#FAF7F2] border border-[#E3DACB] text-xs font-bold text-[#5E6A64]"
                         >
-                          Ev Sat (+{Math.round((tile.houseCost || 0) * 0.5)}M)
+                          {tile.houses === MAX_BUILDING_LEVEL
+                            ? `Otel Sat (+${Math.round(hotelCost * 0.5)}M)`
+                            : `Ev Sat (+${Math.round((tile.houseCost || 0) * 0.5)}M)`}
                         </button>
                       )}
                       <button

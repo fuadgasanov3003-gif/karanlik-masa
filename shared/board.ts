@@ -534,6 +534,43 @@ export function canBuildHouseOnTile(
   };
 }
 
+export const MAX_BUILDING_LEVEL = 5; // 1..4 = houses, 5 = Hotel (Otel)
+
+export function getHotelCost(tile: TileState): number {
+  if (!tile.houseCost) return 0;
+  return Math.round(tile.houseCost * 1.5);
+}
+
+export function getNextBuildCost(tile: TileState): number {
+  if (!tile.houseCost) return 0;
+  return tile.houses === 4 ? getHotelCost(tile) : tile.houseCost;
+}
+
+export interface RentTier {
+  level: number;
+  label: string;
+  rent: number;
+}
+
+export function getTileRentSchedule(tile: TileState): RentTier[] {
+  if (!tile.baseRent) return [];
+  if (tile.type === 'transit') {
+    return [
+      { level: 1, label: '1 Hat', rent: 35 },
+      { level: 2, label: '2 Hat', rent: 70 },
+      { level: 3, label: '3 Hat', rent: 110 },
+      { level: 4, label: '4 Hat', rent: 160 },
+    ];
+  }
+  const multipliers = [1, 2, 3.2, 4.6, 6.5, 9.5];
+  const labels = ['Arsa', '1 Ev', '2 Ev', '3 Ev', '4 Ev', '🏨 Otel'];
+  return multipliers.map((mult, level) => ({
+    level,
+    label: labels[level],
+    rent: Math.round(tile.baseRent! * mult),
+  }));
+}
+
 export function calculateTileRent(tile: TileState, allTiles: TileState[]): number {
   if (!tile.baseRent || tile.owners.length === 0) return 0;
 
@@ -546,9 +583,9 @@ export function calculateTileRent(tile: TileState, allTiles: TileState[]): numbe
     return transitScale[Math.min(transitCount, 4)] || tile.baseRent;
   }
 
-  // Houses multiply rent steeply: 0 -> 1x, 1 -> 2x, 2 -> 3.2x, 3 -> 4.6x, 4 -> 6.5x
-  const multipliers = [1, 2, 3.2, 4.6, 6.5];
-  const mult = multipliers[Math.min(tile.houses, 4)];
+  // 0 -> 1x, 1 -> 2x, 2 -> 3.2x, 3 -> 4.6x, 4 -> 6.5x, 5 (Hotel) -> 9.5x
+  const multipliers = [1, 2, 3.2, 4.6, 6.5, 9.5];
+  const mult = multipliers[Math.min(tile.houses, MAX_BUILDING_LEVEL)];
   return Math.round(tile.baseRent * mult);
 }
 

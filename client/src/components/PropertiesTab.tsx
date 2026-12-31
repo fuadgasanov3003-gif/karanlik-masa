@@ -1,6 +1,6 @@
 import React from 'react';
 import { Home, Building2, Banknote, Lock } from 'lucide-react';
-import { calculateTileRent, canBuildHouseOnTile } from '@shared/board';
+import { calculateTileRent, canBuildHouseOnTile, MAX_BUILDING_LEVEL } from '@shared/board';
 import { RoomPublicState, TileState } from '@shared/types';
 
 interface PropertiesTabProps {
@@ -46,7 +46,7 @@ export const PropertiesTab: React.FC<PropertiesTabProps> = ({
             const rent = calculateTileRent(tile, room.tiles);
             const canBuild =
               tile.type === 'district' &&
-              tile.houses < 4 &&
+              tile.houses < MAX_BUILDING_LEVEL &&
               canBuildHouseOnTile(tile, room.tiles, room.myPlayerId).allowed;
 
             return (
@@ -69,8 +69,14 @@ export const PropertiesTab: React.FC<PropertiesTabProps> = ({
                         {tile.name}
                       </div>
                       <div className="text-[11px] text-[#6B7671]">
-                        Kira: <strong className="text-[#5F8575]">{rent}M</strong> •
-                        Ev: <strong>{tile.houses}/4</strong>
+                        Kira: <strong className="text-[#5F8575]">{rent}M</strong> •{' '}
+                        {tile.houses === MAX_BUILDING_LEVEL ? (
+                          <strong className="text-[#B8873D]">🏨 1 Otel</strong>
+                        ) : (
+                          <>
+                            Ev: <strong>{tile.houses}/4</strong>
+                          </>
+                        )}
                       </div>
                     </div>
                   </button>
@@ -104,14 +110,16 @@ export const PropertiesTab: React.FC<PropertiesTabProps> = ({
                   >
                     Detay / Sat
                   </button>
-                  {tile.type === 'district' && tile.houses < 4 ? (
+                  {tile.type === 'district' && tile.houses < MAX_BUILDING_LEVEL ? (
                     canBuild ? (
                       <button
                         type="button"
                         onClick={() => onBuildHouse(tile.id)}
-                        className="py-1.5 rounded-xl bg-[#5F8575] text-white text-[11px] font-bold flex items-center justify-center gap-1"
+                        className={`py-1.5 rounded-xl text-white text-[11px] font-bold flex items-center justify-center gap-1 ${
+                          tile.houses === 4 ? 'bg-[#D4A359]' : 'bg-[#5F8575]'
+                        }`}
                       >
-                        <Home className="w-3 h-3" /> Ev Dik
+                        <Home className="w-3 h-3" /> {tile.houses === 4 ? 'Otel Dik' : 'Ev Dik'}
                       </button>
                     ) : (
                       <button

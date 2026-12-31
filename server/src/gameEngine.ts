@@ -27,8 +27,11 @@ import {
   calculateTileRent,
   canBuildHouseOnTile,
   createInitialBoard,
+  getHotelCost,
+  getNextBuildCost,
   getSalaryForDeficit,
   JAIL_TILE_ID,
+  MAX_BUILDING_LEVEL,
 } from '../../shared/board.js';
 import { CRISIS_CARDS, OPPORTUNITY_CARDS } from '../../shared/cards.js';
 
@@ -1072,22 +1075,25 @@ export function buildHouse(
   if (!tile || tile.type !== 'district' || !tile.houseCost) {
     return { ok: false, error: 'Bu kareye ev dikilemez.' };
   }
-  if (tile.houses >= 4) {
-    return { ok: false, error: 'Bu arsada zaten maksimum (4) ev var.' };
+  if (tile.houses >= MAX_BUILDING_LEVEL) {
+    return { ok: false, error: 'Bu arsada zaten Otel (maksimum yapı) kurulu!' };
   }
   const buildCheck = canBuildHouseOnTile(tile, room.tiles, playerId);
   if (!buildCheck.allowed) {
     return {
       ok: false,
-      error: buildCheck.reason || 'Bu arsaya şu an ev dikilemez.',
+      error: buildCheck.reason || 'Bu arsaya şu an inşaat yapılamaz.',
     };
   }
+
+  const isHotel = tile.houses === 4;
+  const totalBuildCost = getNextBuildCost(tile);
 
   const payments: { player: PlayerState; cost: number }[] = [];
   for (const holding of tile.owners) {
     const owner = room.players.find((p) => p.id === holding.playerId);
     if (!owner || owner.bankrupt) continue;
-    const rawShareCost = Math.round((tile.houseCost * holding.percentage) / 100);
+    const rawShareCost = Math.round((totalBuildCost * holding.percentage) / 100);
     const finalCost =
       owner.role === 'contractor'
         ? Math.round(rawShareCost * 0.85)
@@ -1095,7 +1101,7 @@ export function buildHouse(
     if (getSpendingPower(room, owner) < finalCost) {
       return {
         ok: false,
-        error: `${owner.name} ev inşaat payı (${finalCost}M) için yeterli nakde sahip değil.`,
+        error: `${owner.name} ${isHotel ? 'otel' : 'ev'} inşaat payı (${finalCost}M) için yeterli nakde sahip değil.`,
       };
     }
     payments.push({ player: owner, cost: finalCost });
@@ -1112,7 +1118,9 @@ export function buildHouse(
   const splitNote = payments.map((p) => `${p.player.name} -${p.cost}M`).join(', ');
   pushNews(
     room,
-    `🏗️ ${tile.name} arsasına ${tile.houses}. ev dikildi! (${splitNote})`,
+    isHotel
+      ? `🏨 ${tile.name} arsasına LÜKS OTEL dikildi! (${splitNote})`
+      : `🏗️ ${tile.name} arsasına ${tile.houses}. ev dikildi! (${splitNote})`,
     'trade'
   );
   return { ok: true, sound: 'cash' };
@@ -2027,8 +2035,10 @@ export function sellHouse(
     return { ok: false, error: 'Bu arsada hissen yok.' };
   }
 
+  const wasHotel = tile.houses === MAX_BUILDING_LEVEL;
   tile.houses -= 1;
-  const totalRefund = Math.round(tile.houseCost * 0.5);
+  const baseUnit = wasHotel ? getHotelCost(tile) : tile.houseCost;
+  const totalRefund = Math.round(baseUnit * 0.5);
   for (const h of tile.owners) {
     const owner = room.players.find((p) => p.id === h.playerId);
     if (owner) {
@@ -2038,7 +2048,9 @@ export function sellHouse(
 
   pushNews(
     room,
-    `🏚️ ${tile.name} arsasındaki bir ev yıkılıp satıldı (+${totalRefund}M paylaştırıldı).`,
+    wasHotel
+      ? `🏨 ${tile.name} arsasındaki Otel satıldı (+${totalRefund}M paylaştırıldı).`
+      : `🏚️ ${tile.name} arsasındaki bir ev yıkılıp satıldı (+${totalRefund}M paylaştırıldı).`,
     'trade'
   );
   checkRescueNeeded(room);
@@ -2063,9 +2075,11 @@ export function sellShareToBank(
   }
 
   const landValue = Math.round(tile.price * (holding.percentage / 100) * 0.6);
-  const houseValue = Math.round(
-    tile.houses * (tile.houseCost || 0) * (holding.percentage / 100) * 0.4
-  );
+  const builtValue =
+    tile.houses === MAX_BUILDING_LEVEL
+      ? 4 * (tile.houseCost || 0) + getHotelCost(tile)
+      : tile.houses * (tile.houseCost || 0);
+  const houseValue = Math.round(builtValue * (holding.percentage / 100) * 0.4);
   const refund = Math.max(10, landValue + houseValue);
 
   player.cash += refund;
@@ -2375,7 +2389,11 @@ export function calculatePlayerNetWorth(
     const h = tile.owners.find((o) => o.playerId === player.id);
     if (h && tile.price) {
       worth += Math.round((tile.price * h.percentage) / 100);
-      worth += Math.round((tile.houses * (tile.houseCost || 0) * h.percentage) / 100);
+      const builtValue =
+        tile.houses === MAX_BUILDING_LEVEL
+          ? 4 * (tile.houseCost || 0) + getHotelCost(tile)
+          : tile.houses * (tile.houseCost || 0);
+      worth += Math.round((builtValue * h.percentage) / 100);
     }
   }
   return worth;
@@ -2606,11 +2624,11 @@ export function runBotStep(room: InternalRoomState): boolean {
     const buildables = room.tiles.filter(
       (t) =>
         t.type === 'district' &&
-        t.houses < 2 &&
+        t.houses < MAX_BUILDING_LEVEL &&
         t.houseCost &&
         t.owners.some((o) => o.playerId === current.id) &&
         canBuildHouseOnTile(t, room.tiles, current.id).allowed &&
-        current.cash >= t.houseCost + 180
+        current.cash >= getNextBuildCost(t) + 220
     );
     for (const candidate of buildables) {
       if (buildHouse(room, current.id, candidate.id).ok) {
