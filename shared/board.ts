@@ -553,8 +553,8 @@ export function calculateTileRent(tile: TileState, allTiles: TileState[]): numbe
 }
 
 export function getSalaryForDeficit(vaultDeficit: number): number {
-  if (vaultDeficit >= 250) return 140;
-  if (vaultDeficit >= 150) return 160;
-  if (vaultDeficit >= 50) return 180;
+  if (vaultDeficit >= 400) return 140;
+  if (vaultDeficit >= 250) return 160;
+  if (vaultDeficit >= 120) return 180;
   return 200;
 }

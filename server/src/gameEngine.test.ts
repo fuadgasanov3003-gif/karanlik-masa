@@ -254,7 +254,7 @@ describe('Karanlık Masa — Symmetrical 11x11 (40-Tile) Game Engine', () => {
     expect(p2.cash).toBe(p2BeforeRent - 40);
     expect(p0.cash).toBe(p0BeforeRent + 24);
     expect(p1.cash).toBe(p1BeforeRent + 16);
-    expect(p3.cash).toBe(800);
+    expect(p3.cash).toBe(2500);
   });
 
   it('handles secret share sale (betrayal) anonymously and hides pending offer from co-owner', () => {
@@ -285,18 +285,19 @@ describe('Karanlık Masa — Symmetrical 11x11 (40-Tile) Game Engine', () => {
     const { room, p0, p1, p2, p3 } = setupFourPlayerGame();
     expect(p0.role).toBe('banker');
 
-    // Large heist (+120M) goes to SECRET STASH (public cash stays 800M — zero instant giveaway!)
+    // Large heist (+120M) goes to SECRET STASH (public cash stays 2500M — zero instant giveaway!)
     expect(bankerEmbezzle(room, p0.id, 'large').ok).toBe(true);
-    expect(p0.cash).toBe(800);
+    expect(p0.cash).toBe(2500);
     expect(room.bankerStash).toBe(120);
     expect(room.vaultDeficit).toBe(120);
     // Salary does NOT drop immediately on the exact millisecond of click
     expect(room.currentSalary).toBe(200);
-    expect(getSalaryForDeficit(250)).toBe(140);
+    expect(getSalaryForDeficit(50)).toBe(200); // 1 small steal stays completely invisible!
+    expect(getSalaryForDeficit(400)).toBe(140);
 
     // Banker launders 50M to visible cash
     expect(bankerLaunderStash(room, p0.id, 50).ok).toBe(true);
-    expect(p0.cash).toBe(850);
+    expect(p0.cash).toBe(2550);
     expect(room.bankerStash).toBe(70);
 
     // Cook books (-35M, ages trace) & Refund vault (-60M)
@@ -337,8 +338,8 @@ describe('Karanlık Masa — Symmetrical 11x11 (40-Tile) Game Engine', () => {
     expect(sendWhisper(room, p0.id, p1.id, 'Beni denetleme!', 40, 'audit_truce').ok).toBe(true);
     const trucePact = room.secretPacts[0];
     expect(respondPact(room, p1.id, trucePact.id, true).ok).toBe(true);
-    expect(p0.cash).toBe(760);
-    expect(p1.cash).toBe(840);
+    expect(p0.cash).toBe(2460);
+    expect(p1.cash).toBe(2540);
 
     expect(rollDice(room, p0.id, 1).ok).toBe(true);
     expect(buyTile(room, p0.id, 1).ok).toBe(true);
@@ -399,13 +400,13 @@ describe('Karanlık Masa — Symmetrical 11x11 (40-Tile) Game Engine', () => {
 
     // Tile 2 Opportunity ('Vergi İadesi', +110M)
     expect(rollDice(room, p0.id, 2, 1).ok).toBe(true);
-    expect(p0.cash).toBe(910);
+    expect(p0.cash).toBe(2610);
     expect(endTurn(room, p0.id).ok).toBe(true);
 
     // Tile 7 Crisis ('Şantiye Grevi', -100M)
     p1.position = 5;
     expect(rollDice(room, p1.id, 2, 2).ok).toBe(true);
-    expect(p1.cash).toBe(700);
+    expect(p1.cash).toBe(2400);
     expect(endTurn(room, p1.id).ok).toBe(true);
 
     // Loan test

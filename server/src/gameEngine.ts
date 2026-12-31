@@ -73,7 +73,7 @@ export interface ActionResult {
   sound?: 'dice' | 'cash' | 'banker' | 'alarm' | 'card' | 'pop';
 }
 
-const STARTING_CASH = 800;
+const STARTING_CASH = 2500;
 const DEFAULT_MAX_TURNS = 50;
 const BAIL_COST = 100;
 const TAX_AMOUNT = 100;
