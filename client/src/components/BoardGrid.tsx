@@ -1,0 +1,274 @@
+import React from 'react';
+import { Home } from 'lucide-react';
+import { getTileGridPosition } from '@shared/board';
+import { PlayerState, RoomPublicState, TileState } from '@shared/types';
+
+interface BoardGridProps {
+  room: RoomPublicState;
+  displayPositions: Record<string, number>;
+  diceAnimating: boolean;
+  onSelectTile: (tile: TileState) => void;
+  onBuyTile: (tileId: number, isAuction?: boolean) => void;
+}
+
+const TILE_ICONS: Record<TileState['type'], string> = {
+  start: '🏁',
+  district: '',
+  transit: '🚇',
+  opportunity: '🍀',
+  crisis: '⚡',
+  jail: '⛓️',
+  bank_auction: '🏛️',
+  tax: '🧾',
+};
+
+function getDiceFace(val: number): string {
+  const faces = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
+  return faces[Math.max(0, Math.min(5, val - 1))] || '🎲';
+}
+
+export const BoardGrid: React.FC<BoardGridProps> = ({
+  room,
+  displayPositions,
+  diceAnimating,
+  onSelectTile,
+}) => {
+  const currentPlayer = room.players[room.currentTurnIndex];
+  const recentNews = room.news.slice(0, 3);
+  const currentTile = currentPlayer ? room.tiles[currentPlayer.position] : null;
+
+  const playersByTile = new Map<number, PlayerState[]>();
+  for (const p of room.players) {
+    if (p.bankrupt) continue;
+    const pos = displayPositions[p.id] ?? p.position;
+    const list = playersByTile.get(pos) || [];
+    list.push(p);
+    playersByTile.set(pos, list);
+  }
+
+  return (
+    <div className="w-full bg-[#EDE6DA] p-1 rounded-2xl shadow-inner border border-[#E2D9C9]">
+      <div
+        className="grid grid-cols-11 gap-[2px] w-full"
+        style={{ gridTemplateRows: 'repeat(11, 35px)' }}
+      >
+        {/* 40 Symmetrical Perimeter Tiles (9 middle tiles per side + 4 corners) */}
+        {room.tiles.map((tile) => {
+          const { row, col } = getTileGridPosition(tile.id);
+          const occupants = playersByTile.get(tile.id) || [];
+          const isCurrentFocus =
+            currentPlayer &&
+            (displayPositions[currentPlayer.id] ?? currentPlayer.position) === tile.id;
+
+          const ownerColors = tile.owners.map(
+            (o) => room.players.find((p) => p.id === o.playerId)?.color || '#5F8575'
+          );
+
+          const isCorner = tile.id % 10 === 0;
+          const displayLabel = tile.shortName || tile.name;
+
+          const tileBg =
+            tile.type === 'start'
+              ? 'bg-[#EBF2EE]'
+              : tile.type === 'jail'
+              ? 'bg-[#FCECEC]'
+              : tile.type === 'bank_auction'
+              ? 'bg-[#FBF3E4]'
+              : tile.type === 'tax'
+              ? 'bg-[#F7ECEB]'
+              : tile.type === 'opportunity'
+              ? 'bg-[#EEF6F0]'
+              : tile.type === 'crisis'
+              ? 'bg-[#FDF0ED]'
+              : 'bg-white';
+
+          return (
+            <button
+              key={tile.id}
+              type="button"
+              onClick={() => onSelectTile(tile)}
+              style={{ gridRow: row, gridColumn: col }}
+              className={`relative rounded-[5px] ${tileBg} border overflow-hidden flex flex-col justify-between p-[1.5px] text-left transition-all active:scale-95 ${
+                isCurrentFocus
+                  ? 'border-[#5F8575] ring-2 ring-[#5F8575]/55 z-10'
+                  : 'border-[#DFD6C7]'
+              }`}
+              title={`${tile.name}${tile.price ? ` (${tile.price}M)` : ''}`}
+            >
+              {/* Color bar */}
+              {tile.colorHex ? (
+                <div
+                  className="w-full h-[4px] rounded-t-xs shrink-0"
+                  style={{ backgroundColor: tile.colorHex }}
+                />
+              ) : (
+                <div className="h-[1px] shrink-0" />
+              )}
+
+              {/* Owner indicator dots top-right */}
+              {ownerColors.length > 0 && (
+                <div className="absolute top-[5px] right-[1.5px] flex -space-x-0.5 pointer-events-none">
+                  {ownerColors.map((hex, i) => (
+                    <span
+                      key={i}
+                      className="w-[6px] h-[6px] rounded-full border border-white shadow-xs"
+                      style={{ backgroundColor: hex }}
+                    />
+                  ))}
+                </div>
+              )}
+
+              {/* Tile Name & Icon */}
+              <div className="flex-1 flex flex-col items-center justify-center min-h-0 px-[0.5px]">
+                {TILE_ICONS[tile.type] && (
+                  <span className="text-[7.5px] leading-none">
+                    {TILE_ICONS[tile.type]}
+                  </span>
+                )}
+                <span
+                  className={`leading-[1.02] font-bold text-center text-[#2C3531] w-full truncate ${
+                    isCorner ? 'text-[5.8px]' : 'text-[5.6px] tracking-tighter'
+                  }`}
+                >
+                  {displayLabel}
+                </span>
+              </div>
+
+              {/* Price or Houses */}
+              <div className="w-full flex items-center justify-between px-[1px] min-h-[8px]">
+                {tile.houses > 0 ? (
+                  <span className="flex items-center text-[5.8px] font-extrabold text-[#5F8575]">
+                    <Home className="w-[6.5px] h-[6.5px] mr-[0.5px] fill-current" />
+                    {tile.houses}
+                  </span>
+                ) : tile.price ? (
+                  <span className="text-[5.4px] font-bold text-[#7A847F]">
+                    {tile.price}M
+                  </span>
+                ) : (
+                  <span />
+                )}
+              </div>
+
+              {/* Player Pawns tucked bottom-right */}
+              {occupants.length > 0 && (
+                <div className="absolute bottom-[1px] right-[1px] flex -space-x-1.5 pointer-events-none">
+                  {occupants.map((p) => (
+                    <span
+                      key={p.id}
+                      className={`w-[13px] h-[13px] rounded-full flex items-center justify-center text-[7.5px] bg-white shadow-md border-[1.5px] ${
+                        p.id === currentPlayer?.id ? 'animate-pawn-hop scale-105 z-10' : ''
+                      }`}
+                      style={{ borderColor: p.color }}
+                    >
+                      {p.avatar}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </button>
+          );
+        })}
+
+        {/* Spacious Symmetrical Center 9x9 Hub */}
+        <div
+          style={{ gridRow: '2 / span 9', gridColumn: '2 / span 9' }}
+          className="bg-[#FAF7F2] rounded-xl border border-[#E5DDD0] p-2.5 flex flex-col justify-between overflow-hidden shadow-xs"
+        >
+          {/* Top: Turn Counter & Salary Health */}
+          <div className="flex items-center justify-between gap-1">
+            <span className="px-2 py-0.5 rounded-full bg-white border border-[#E5DDD0] text-[10px] font-extrabold text-[#2C3531]">
+              TUR {room.turnNumber}/{room.maxTurns}
+            </span>
+            <span
+              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                room.currentSalary < 200
+                  ? 'bg-[#FCECEC] text-[#D96B6B]'
+                  : 'bg-[#EBF2EE] text-[#5F8575]'
+              }`}
+              title="Başlangıç geçiş maaşı (Kasa açığı arttıkça düşer)"
+            >
+              Maaş: {room.currentSalary}M
+            </span>
+          </div>
+
+          {/* Middle: Active Turn + Big Tactile Single Die */}
+          <div className="flex flex-col items-center justify-center my-auto py-1 space-y-2">
+            <div className="text-[11px] font-bold text-[#6B7671] truncate max-w-full">
+              {currentPlayer ? (
+                <span>
+                  Sıra:{' '}
+                  <strong className="text-[#2C3531]">
+                    {currentPlayer.avatar} {currentPlayer.name}
+                  </strong>
+                </span>
+              ) : (
+                'Hazır'
+              )}
+            </div>
+
+            <div
+              className={`flex items-center gap-2 ${
+                diceAnimating ? 'animate-dice-roll' : ''
+              }`}
+            >
+              {room.lastDice && room.lastDice.length > 0 ? (
+                room.lastDice.map((val, idx) => (
+                  <div
+                    key={idx}
+                    className="w-14 h-14 rounded-2xl bg-white border-2 border-[#E3DACB] shadow-md flex items-center justify-center text-4xl text-[#2C3531]"
+                  >
+                    {getDiceFace(val)}
+                  </div>
+                ))
+              ) : (
+                <div className="px-3.5 py-2.5 rounded-xl bg-white border border-[#E3DACB] text-xs font-bold text-[#5F8575] shadow-xs">
+                  🎲 1-6 Zar Bekleniyor
+                </div>
+              )}
+            </div>
+
+            {currentTile && room.lastMoveSteps > 0 && (
+              <div className="px-2.5 py-0.5 rounded-full bg-white border border-[#E8E1D5] text-[10px] font-bold text-[#5E6A64] truncate max-w-full">
+                +{room.lastMoveSteps} adım →{' '}
+                <strong className="text-[#2C3531]">{currentTile.name}</strong>
+              </div>
+            )}
+          </div>
+
+          {/* Bottom: Live News Feed (Last 3 Events) */}
+          <div className="bg-white rounded-xl border border-[#E8E1D5] p-2 space-y-1">
+            <div className="flex items-center justify-between">
+              <span className="text-[9px] font-extrabold uppercase tracking-wider text-[#D4A359]">
+                Canlı Haber Bandı
+              </span>
+              <span className="text-[9px] font-bold text-[#9C9488]">
+                11×11 • 40 Kare
+              </span>
+            </div>
+            <div className="space-y-1">
+              {recentNews.length === 0 ? (
+                <p className="text-[10px] text-[#6B7671]">
+                  Masada her şey şimdilik sakin...
+                </p>
+              ) : (
+                recentNews.map((item, idx) => (
+                  <p
+                    key={item.id}
+                    className={`text-[9.5px] leading-snug line-clamp-1 ${
+                      idx === 0
+                        ? 'font-bold text-[#2C3531]'
+                        : 'font-medium text-[#7A847F] border-t border-[#F4EFE7] pt-0.5'
+                    }`}
+                  >
+                    {item.text}
+                  </p>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
