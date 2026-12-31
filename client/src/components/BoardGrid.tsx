@@ -216,17 +216,29 @@ export const BoardGrid: React.FC<BoardGridProps> = ({
                 room.lastDice.map((val, idx) => (
                   <div
                     key={idx}
-                    className="w-14 h-14 rounded-2xl bg-white border-2 border-[#E3DACB] shadow-md flex items-center justify-center text-4xl text-[#2C3531]"
+                    className={`w-12 h-12 rounded-2xl bg-white border-2 shadow-md flex items-center justify-center text-3xl text-[#2C3531] ${
+                      room.lastDice &&
+                      room.lastDice.length === 2 &&
+                      room.lastDice[0] === room.lastDice[1]
+                        ? 'border-[#D4A359] ring-2 ring-[#D4A359]/30'
+                        : 'border-[#E3DACB]'
+                    }`}
                   >
                     {getDiceFace(val)}
                   </div>
                 ))
               ) : (
                 <div className="px-3.5 py-2.5 rounded-xl bg-white border border-[#E3DACB] text-xs font-bold text-[#5F8575] shadow-xs">
-                  🎲 1-6 Zar Bekleniyor
+                  🎲 2 Zar Bekleniyor
                 </div>
               )}
             </div>
+
+            {room.doubleBonusRoll && currentPlayer && (
+              <div className="px-2.5 py-0.5 rounded-full bg-[#FBF3E4] border border-[#EEDAB8] text-[10px] font-extrabold text-[#9E722C]">
+                ⚡ ÇİFT ZAR! Tekrar At ({currentPlayer.consecutiveDoubles}/3 — 3. çift hapis!)
+              </div>
+            )}
 
             {currentTile && room.lastMoveSteps > 0 && (
               <div className="px-2.5 py-0.5 rounded-full bg-white border border-[#E8E1D5] text-[10px] font-bold text-[#5E6A64] truncate max-w-full">

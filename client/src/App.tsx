@@ -650,7 +650,16 @@ export default function App() {
                       className="flex-1 py-3 rounded-xl bg-[#5F8575] hover:bg-[#4B6B5E] active:scale-[0.99] text-white text-sm font-extrabold shadow-sm flex items-center justify-center gap-2 transition-all"
                     >
                       <Dices className="w-5 h-5" />
-                      {(me?.jailTurns || 0) > 0 ? 'HAPİSTE BEKLE (1 TUR)' : 'ZAR AT'}
+                      {(me?.jailTurns || 0) > 0 ? 'HAPİSTE BEKLE (1 TUR)' : 'ZAR AT (2 ZAR)'}
+                    </button>
+                  ) : isMyTurn && room.turnPhase === 'post_roll' && room.doubleBonusRoll ? (
+                    <button
+                      type="button"
+                      onClick={() => emitAction('roll_dice')}
+                      className="flex-1 py-3 rounded-xl bg-[#D4A359] hover:bg-[#B8873D] active:scale-[0.99] text-white text-sm font-extrabold shadow-sm flex items-center justify-center gap-2 transition-all"
+                    >
+                      <Dices className="w-5 h-5" />
+                      ÇİFT ATTIN! TEKRAR ZAR AT ({me?.consecutiveDoubles || 1}/3)
                     </button>
                   ) : isMyTurn && room.turnPhase === 'post_roll' ? (
                     <button

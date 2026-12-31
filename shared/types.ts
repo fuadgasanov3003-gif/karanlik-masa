@@ -55,6 +55,7 @@ export interface PlayerState {
   position: number; // 0..23
   role: RoleType | null;
   jailTurns: number; // 0 = free, 1 = waiting 1 turn
+  consecutiveDoubles: number; // 0..2; 3rd consecutive double sends straight to Jail
   bankrupt: boolean;
   freeAuditUsed: boolean; // For inspector role
   stats: PlayerStats;
@@ -205,6 +206,7 @@ export interface RoomPublicState {
   turnPhase: TurnPhase;
   lastDice: number[] | null;
   lastMoveSteps: number;
+  doubleBonusRoll: boolean;
   vaultDeficit: number;
   currentSalary: number;
   players: PlayerState[];

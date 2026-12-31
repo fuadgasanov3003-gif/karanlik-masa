@@ -80,21 +80,55 @@ describe('Karanlık Masa — Symmetrical 11x11 (40-Tile) Game Engine', () => {
     expect(left).toBe(9);
   });
 
-  it('uses single 1-6 die by default and wraps cleanly around 40 tiles with salary', () => {
+  it('rolls 2 fair 1-6 dice by default, grants bonus roll on doubles, and sends player to Jail on 3rd consecutive double', () => {
     const { room, p0 } = setupFourPlayerGame();
     expect(room.maxTurns).toBe(50);
 
+    // Default random roll produces 2 independent dice (1..6 each, sum 2..12)
     expect(rollDice(room, p0.id).ok).toBe(true);
-    expect(room.lastDice?.length).toBe(1);
-    expect(room.lastMoveSteps).toBeGreaterThanOrEqual(1);
-    expect(room.lastMoveSteps).toBeLessThanOrEqual(6);
+    expect(room.lastDice?.length).toBe(2);
+    expect(room.lastDice![0]).toBeGreaterThanOrEqual(1);
+    expect(room.lastDice![0]).toBeLessThanOrEqual(6);
+    expect(room.lastDice![1]).toBeGreaterThanOrEqual(1);
+    expect(room.lastDice![1]).toBeLessThanOrEqual(6);
 
-    p0.position = 38;
-    const cashBeforeWrap = p0.cash;
+    // Reset p0 and test 3 consecutive doubles -> automatic Jail!
+    p0.position = 0;
+    p0.consecutiveDoubles = 0;
+    p0.jailTurns = 0;
     room.turnPhase = 'waiting_roll';
-    expect(rollDice(room, p0.id, 3).ok).toBe(true); // (38 + 3) % 40 = 1 (Kadıköy)
-    expect(p0.position).toBe(1);
-    expect(p0.cash).toBe(cashBeforeWrap + 200);
+    room.doubleBonusRoll = false;
+
+    // 1st double: [2, 2] -> moves to tile 4 (Kalamış), grants bonus roll!
+    expect(rollDice(room, p0.id, [2, 2]).ok).toBe(true);
+    expect(p0.position).toBe(4);
+    expect(p0.consecutiveDoubles).toBe(1);
+    expect(room.doubleBonusRoll).toBe(true);
+    expect(endTurn(room, p0.id).ok).toBe(false); // must take bonus roll!
+
+    // 2nd double: [1, 1] -> moves to tile 6 (Üsküdar), grants 2nd bonus roll!
+    expect(rollDice(room, p0.id, [1, 1]).ok).toBe(true);
+    expect(p0.position).toBe(6);
+    expect(p0.consecutiveDoubles).toBe(2);
+    expect(room.doubleBonusRoll).toBe(true);
+
+    // 3rd consecutive double: [3, 3] -> STRAIGHT TO JAIL (tile 10)!
+    const jailRoll = rollDice(room, p0.id, [3, 3]);
+    expect(jailRoll.ok).toBe(true);
+    expect(jailRoll.sound).toBe('alarm');
+    expect(p0.position).toBe(JAIL_TILE_ID);
+    expect(p0.jailTurns).toBe(1);
+    expect(p0.consecutiveDoubles).toBe(0);
+    expect(room.doubleBonusRoll).toBe(false);
+    expect(endTurn(room, p0.id).ok).toBe(true);
+
+    // Wrap around tile 38 -> 1 collects 200M salary
+    const { room: wrapRoom, p0: wp0 } = setupFourPlayerGame();
+    wp0.position = 38;
+    const cashBeforeWrap = wp0.cash;
+    expect(rollDice(wrapRoom, wp0.id, [1, 2]).ok).toBe(true); // (38 + 3) % 40 = 1 (Kadıköy)
+    expect(wp0.position).toBe(1);
+    expect(wp0.cash).toBe(cashBeforeWrap + 200);
   });
 
   it('supports host custom district names, configurable turns (30/50/70), bots, reconnect, and human Banker priority', () => {

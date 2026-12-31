@@ -1,3 +1,4 @@
+import { randomInt } from 'crypto';
 import {
   ActiveCardModal,
   AuditResult,
@@ -41,6 +42,7 @@ export interface InternalRoomState {
   preRescuePhase: 'waiting_roll' | 'post_roll';
   lastDice: number[] | null;
   lastMoveSteps: number;
+  doubleBonusRoll: boolean;
   vaultDeficit: number;
   currentSalary: number;
   players: PlayerState[];
@@ -123,6 +125,7 @@ export function createRoom(
     position: 0,
     role: null,
     jailTurns: 0,
+    consecutiveDoubles: 0,
     bankrupt: false,
     freeAuditUsed: false,
     stats: createEmptyStats(),
@@ -138,6 +141,7 @@ export function createRoom(
     preRescuePhase: 'waiting_roll',
     lastDice: null,
     lastMoveSteps: 0,
+    doubleBonusRoll: false,
     vaultDeficit: 0,
     currentSalary: 200,
     players: [host],
@@ -220,6 +224,7 @@ export function joinRoom(
     position: 0,
     role: null,
     jailTurns: 0,
+    consecutiveDoubles: 0,
     bankrupt: false,
     freeAuditUsed: false,
     stats: createEmptyStats(),
@@ -310,6 +315,7 @@ export function addBot(room: InternalRoomState, requesterId: string): ActionResu
     position: 0,
     role: null,
     jailTurns: 0,
+    consecutiveDoubles: 0,
     bankrupt: false,
     freeAuditUsed: false,
     stats: createEmptyStats(),
@@ -408,6 +414,7 @@ export function startGame(
   room.turnPhase = 'waiting_roll';
   room.lastDice = null;
   room.lastMoveSteps = 0;
+  room.doubleBonusRoll = false;
   room.vaultDeficit = 0;
   room.currentSalary = 200;
   room.embezzleLogs = [];
@@ -427,6 +434,7 @@ export function startGame(
     p.cash = STARTING_CASH;
     p.position = 0;
     p.jailTurns = 0;
+    p.consecutiveDoubles = 0;
     p.bankrupt = false;
     p.freeAuditUsed = false;
     p.role = null;
@@ -560,16 +568,18 @@ export function rollDice(
   if (room.rescue) return { ok: false, error: 'Önce acil kurtarma tamamlanmalı.' };
   const player = getCurrentPlayer(room);
   if (player.id !== playerId) return { ok: false, error: 'Sıra sende değil.' };
-  if (room.turnPhase !== 'waiting_roll') {
+  if (room.turnPhase !== 'waiting_roll' && !(room.turnPhase === 'post_roll' && room.doubleBonusRoll)) {
     return { ok: false, error: 'Bu turda zaten zar atıldı.' };
   }
 
   room.activeCard = null;
   room.lastAuditResult = null;
   room.bankAuctionTileId = null;
+  room.doubleBonusRoll = false;
 
   if (player.jailTurns > 0) {
     player.jailTurns -= 1;
+    player.consecutiveDoubles = 0;
     room.lastDice = null;
     room.lastMoveSteps = 0;
     room.turnPhase = 'post_roll';
@@ -581,18 +591,41 @@ export function rollDice(
     return { ok: true, sound: 'pop' };
   }
 
-  // Single 1-6 die by default for calm, tactical pacing across the 32-tile board
+  // Two cryptographically fair 1-6 dice by default (classic 40-tile board pacing)
   let diceValues: number[];
   if (typeof fixedDice === 'number') {
     diceValues = [fixedDice];
   } else if (Array.isArray(fixedDice) && fixedDice.length > 0) {
     diceValues = fixedDice;
   } else {
-    diceValues = [Math.floor(Math.random() * 6) + 1];
+    diceValues = [randomInt(1, 7), randomInt(1, 7)];
+  }
+
+  const isDouble = diceValues.length === 2 && diceValues[0] === diceValues[1];
+  room.lastDice = diceValues;
+
+  // 3 consecutive doubles -> straight to Jail!
+  if (isDouble) {
+    player.consecutiveDoubles += 1;
+    if (player.consecutiveDoubles >= 3) {
+      player.consecutiveDoubles = 0;
+      player.position = JAIL_TILE_ID;
+      player.jailTurns = 1;
+      room.lastMoveSteps = 0;
+      room.doubleBonusRoll = false;
+      room.turnPhase = 'post_roll';
+      pushNews(
+        room,
+        `🚨 ${player.name} üst üste 3 kez çift (${diceValues[0]}-${diceValues[1]}) attı ve doğrudan Hapse gönderildi!`,
+        'crisis'
+      );
+      return { ok: true, sound: 'alarm' };
+    }
+  } else {
+    player.consecutiveDoubles = 0;
   }
 
   const steps = diceValues.reduce((sum, v) => sum + v, 0);
-  room.lastDice = diceValues;
   room.lastMoveSteps = steps;
 
   const oldPos = player.position;
@@ -614,6 +647,20 @@ export function rollDice(
   room.turnPhase = 'post_roll';
   const tile = room.tiles[newPos];
   const landingSound = resolveLanding(room, player, tile, fixedCardIndex);
+
+  // Grant bonus roll on 1st or 2nd double as long as player wasn't sent to Jail
+  if (isDouble && player.jailTurns === 0 && !player.bankrupt) {
+    room.doubleBonusRoll = true;
+    pushNews(
+      room,
+      `🎲 ÇİFT ZAR (${diceValues[0]}-${diceValues[1]})! ${player.name} bir kez daha zar atabilir (${player.consecutiveDoubles}/3).`,
+      'info'
+    );
+  } else if (player.jailTurns > 0) {
+    player.consecutiveDoubles = 0;
+    room.doubleBonusRoll = false;
+  }
+
   checkRescueNeeded(room, `${player.name} ödemeyi karşılayamadı!`);
 
   return { ok: true, sound: landingSound };
@@ -1550,6 +1597,8 @@ export function auditBanker(
   banker.cash += DEFAMATION_FINE;
   current.position = JAIL_TILE_ID;
   current.jailTurns = 1;
+  current.consecutiveDoubles = 0;
+  room.doubleBonusRoll = false;
   // Set post_roll BEFORE rescue check so even after recovering from rescue, jailed player cannot roll on the same turn
   room.turnPhase = 'post_roll';
 
@@ -2094,8 +2143,10 @@ export function skipDisconnectedTurn(
   );
   room.activeCard = null;
   room.bankAuctionTileId = null;
+  room.doubleBonusRoll = false;
   room.bankerEmbezzledThisTurn = false;
   room.bankerCookedThisTurn = false;
+  current.consecutiveDoubles = 0;
   advanceTurnIndex(room);
   return { ok: true, sound: 'pop' };
 }
@@ -2157,9 +2208,14 @@ export function endTurn(room: InternalRoomState, playerId: string): ActionResult
   if (room.turnPhase !== 'post_roll') {
     return { ok: false, error: 'Turu bitirmek için önce zar atmalısın.' };
   }
+  if (room.doubleBonusRoll) {
+    return { ok: false, error: 'Çift zar attın! Turu bitirmeden önce bir kez daha zar atmalısın.' };
+  }
 
+  player.consecutiveDoubles = 0;
   room.activeCard = null;
   room.bankAuctionTileId = null;
+  room.doubleBonusRoll = false;
   room.bankerEmbezzledThisTurn = false;
   room.bankerCookedThisTurn = false;
 
@@ -2470,6 +2526,11 @@ export function runBotStep(room: InternalRoomState): boolean {
       }
     }
 
+    // If bot rolled a double, take its bonus roll before ending turn!
+    if (room.doubleBonusRoll) {
+      return rollDice(room, current.id).ok;
+    }
+
     return endTurn(room, current.id).ok;
   }
 
@@ -2522,6 +2583,7 @@ export function getPublicStateForPlayer(
     turnPhase: room.turnPhase,
     lastDice: room.lastDice,
     lastMoveSteps: room.lastMoveSteps,
+    doubleBonusRoll: room.doubleBonusRoll,
     vaultDeficit: room.vaultDeficit,
     currentSalary: room.currentSalary,
     players: room.players,
