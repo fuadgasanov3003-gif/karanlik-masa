@@ -52,9 +52,9 @@ export interface PlayerState {
   isBot: boolean;
   connected: boolean;
   cash: number;
-  position: number; // 0..23
+  position: number; // 0..39
   role: RoleType | null;
-  jailTurns: number; // 0 = free, 1 = waiting 1 turn
+  jailTurns: number; // 0 = free, 1..3 = remaining turns in jail
   consecutiveDoubles: number; // 0..2; 3rd consecutive double sends straight to Jail
   bankrupt: boolean;
   freeAuditUsed: boolean; // For inspector role
@@ -267,7 +267,7 @@ export const ROLE_INFO: Record<
     badge: '🕵️',
     shortDesc: '1 kez cezasız denetim hakkı',
     detail:
-      'Bankacıyı ilk kez denetlediğinde temiz çıksa bile 150M iftira cezası ödemez ve hapse girmezsin.',
+      'Bankacıyı ilk kez denetlediğinde temiz çıksa bile 300M iftira cezası ödemez ve 3 tur hapse girmezsin.',
   },
 };
 

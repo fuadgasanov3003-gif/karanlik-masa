@@ -130,8 +130,8 @@ describe('Karanlık Masa — Stability, Chaos & Full 50-Turn Simulation Tests', 
     expect(rollDice(room, p0.id, 1).ok).toBe(true);
     expect(endTurn(room, p0.id).ok).toBe(true);
 
-    // p1 has 100M + Kadıköy, audits clean banker BEFORE rolling -> -150M fine => -50M + Jail
-    p1.cash = 100;
+    // p1 has 250M + Kadıköy, audits clean banker BEFORE rolling -> -300M fine => -50M + 3-turn Jail
+    p1.cash = 250;
     room.tiles[1].owners = [{ playerId: p1.id, percentage: 100 }];
     expect(auditBanker(room, p1.id).ok).toBe(true);
     expect(room.rescue?.playerId).toBe(p1.id);

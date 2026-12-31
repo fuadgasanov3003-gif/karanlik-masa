@@ -76,11 +76,13 @@ export interface ActionResult {
   sound?: 'dice' | 'cash' | 'banker' | 'alarm' | 'card' | 'pop';
 }
 
-const STARTING_CASH = 2500;
+const STARTING_CASH = 2000;
 const DEFAULT_MAX_TURNS = 50;
-const BAIL_COST = 100;
-const TAX_AMOUNT = 100;
-const DEFAMATION_FINE = 150;
+const JAIL_SENTENCE_TURNS = 3;
+const BAIL_COST = 250;
+const TAX_AMOUNT = 200;
+const BANK_AUCTION_DIVIDEND = 120;
+const DEFAMATION_FINE = 300;
 const RESCUE_DURATION_MS = 30000;
 
 const BOT_NAMES = [
@@ -601,11 +603,11 @@ export function payBail(room: InternalRoomState, playerId: string): ActionResult
     return { ok: false, error: 'Kefalet sadece zar atmadan önce ödenebilir.' };
   }
   if (player.jailTurns <= 0) return { ok: false, error: 'Hapiste değilsin.' };
-  if (player.cash < BAIL_COST) {
+  if (getSpendingPower(room, player) < BAIL_COST) {
     return { ok: false, error: `Kefalet için ${BAIL_COST}M nakit gerekli.` };
   }
 
-  player.cash -= BAIL_COST;
+  spendFromPlayer(room, player, BAIL_COST);
   player.jailTurns = 0;
   pushNews(room, `🔓 ${player.name} ${BAIL_COST}M kefalet ödeyerek hapisten çıktı!`, 'info');
   return { ok: true, sound: 'cash' };
@@ -630,20 +632,6 @@ export function rollDice(
   room.bankAuctionTileId = null;
   room.doubleBonusRoll = false;
 
-  if (player.jailTurns > 0) {
-    player.jailTurns -= 1;
-    player.consecutiveDoubles = 0;
-    room.lastDice = null;
-    room.lastMoveSteps = 0;
-    room.turnPhase = 'post_roll';
-    pushNews(
-      room,
-      `⛓️ ${player.name} hapiste 1 tur bekledi, gelecek tur özgür!`,
-      'info'
-    );
-    return { ok: true, sound: 'pop' };
-  }
-
   // Two cryptographically fair 1-6 dice by default (classic 40-tile board pacing)
   let diceValues: number[];
   if (typeof fixedDice === 'number') {
@@ -657,19 +645,67 @@ export function rollDice(
   const isDouble = diceValues.length === 2 && diceValues[0] === diceValues[1];
   room.lastDice = diceValues;
 
+  // Jail Escape Attempt (3-turn sentence; rolling doubles escapes FREE and moves immediately!)
+  if (player.jailTurns > 0) {
+    player.consecutiveDoubles = 0;
+    if (isDouble) {
+      player.jailTurns = 0;
+      const steps = diceValues.reduce((sum, v) => sum + v, 0);
+      room.lastMoveSteps = steps;
+      const oldPos = player.position;
+      const newPos = (oldPos + steps) % BOARD_SIZE;
+      const passedStart = oldPos + steps >= BOARD_SIZE;
+      player.position = newPos;
+
+      if (passedStart) {
+        const salary = getSalaryForDeficit(room.vaultDeficit);
+        room.currentSalary = salary;
+        player.cash += salary;
+        pushNews(
+          room,
+          `💰 ${player.name} Başlangıç noktasından geçti ve +${salary}M maaş aldı.`,
+          'info'
+        );
+      }
+
+      room.turnPhase = 'post_roll';
+      pushNews(
+        room,
+        `🎲 ÇİFT ZAR (${diceValues[0]}-${diceValues[1]})! ${player.name} hapisten BEDAVA kurtuldu ve ${steps} kare ilerledi!`,
+        'info'
+      );
+      const tile = room.tiles[newPos];
+      const landingSound = resolveLanding(room, player, tile, fixedCardIndex);
+      checkRescueNeeded(room, `${player.name} ödemeyi karşılayamadı!`);
+      return { ok: true, sound: landingSound };
+    }
+
+    player.jailTurns -= 1;
+    room.lastMoveSteps = 0;
+    room.turnPhase = 'post_roll';
+    pushNews(
+      room,
+      player.jailTurns > 0
+        ? `⛓️ ${player.name} hapiste çift zar atamadı (${diceValues.join('-')}). Kalan ceza: ${player.jailTurns} tur.`
+        : `🔓 ${player.name} hapiste cezasını tamamladı (${diceValues.join('-')}) — gelecek tur özgür!`,
+      'info'
+    );
+    return { ok: true, sound: 'pop' };
+  }
+
   // 3 consecutive doubles -> straight to Jail!
   if (isDouble) {
     player.consecutiveDoubles += 1;
     if (player.consecutiveDoubles >= 3) {
       player.consecutiveDoubles = 0;
       player.position = JAIL_TILE_ID;
-      player.jailTurns = 1;
+      player.jailTurns = JAIL_SENTENCE_TURNS;
       room.lastMoveSteps = 0;
       room.doubleBonusRoll = false;
       room.turnPhase = 'post_roll';
       pushNews(
         room,
-        `🚨 ${player.name} üst üste 3 kez çift (${diceValues[0]}-${diceValues[1]}) attı ve doğrudan Hapse gönderildi!`,
+        `🚨 ${player.name} üst üste 3 kez çift (${diceValues[0]}-${diceValues[1]}) attı ve doğrudan ${JAIL_SENTENCE_TURNS} turluğuna Hapse gönderildi!`,
         'crisis'
       );
       return { ok: true, sound: 'alarm' };
@@ -817,16 +853,16 @@ function resolveLanding(
       return drawAndApplyCard(room, player, 'crisis', fixedCardIndex);
 
     case 'jail':
-      player.jailTurns = 1;
+      player.jailTurns = JAIL_SENTENCE_TURNS;
       pushNews(
         room,
-        `⛓️ ${player.name} Hapis karesine düştü! 1 tur bekleyecek veya 100M kefalet ödeyebilir.`,
+        `⛓️ ${player.name} Hapis karesine düştü! ${JAIL_SENTENCE_TURNS} tur bekleyecek, çift zar atarak bedava çıkabilir veya ${BAIL_COST}M kefalet ödeyebilir.`,
         'crisis'
       );
       return 'alarm';
 
     case 'bank_auction': {
-      player.cash += 50;
+      player.cash += BANK_AUCTION_DIVIDEND;
       const unowned = room.tiles.filter(
         (t) => (t.type === 'district' || t.type === 'transit') && t.owners.length === 0
       );
@@ -835,13 +871,13 @@ function resolveLanding(
         room.bankAuctionTileId = chosen.id;
         pushNews(
           room,
-          `🏛️ ${player.name} Banka/İhale karesinde +50M temettü aldı ve ${chosen.name} için %20 indirimli ihale fırsatı açıldı!`,
+          `🏛️ ${player.name} Banka/İhale karesinde +${BANK_AUCTION_DIVIDEND}M temettü aldı ve ${chosen.name} için %20 indirimli ihale fırsatı açıldı!`,
           'info'
         );
       } else {
         pushNews(
           room,
-          `🏛️ ${player.name} Banka/İhale karesinden +50M temettü aldı.`,
+          `🏛️ ${player.name} Banka/İhale karesinden +${BANK_AUCTION_DIVIDEND}M temettü aldı.`,
           'info'
         );
       }
@@ -888,22 +924,23 @@ export function drawAndApplyCard(
       break;
     }
     case 'pay_per_house': {
-      const perHouse = card.amount || 40;
+      const perHouse = card.amount || 70;
+      const minFloor = perHouse >= 80 ? 140 : 120;
       const myHouses = room.tiles.reduce((acc, t) => {
         const owns = t.owners.some((o) => o.playerId === player.id);
         return owns ? acc + t.houses : acc;
       }, 0);
-      const total = Math.max(perHouse, myHouses * perHouse);
+      const total = Math.max(minFloor, myHouses * perHouse);
       player.cash -= total;
-      summary = `${myHouses} ev için -${total}M ceza/masraf ödendi.`;
+      summary = `${myHouses} yapı için -${total}M ceza/masraf ödendi.`;
       break;
     }
     case 'gain_per_property': {
-      const perProp = card.amount || 35;
+      const perProp = card.amount || 65;
       const count = room.tiles.filter((t) =>
         t.owners.some((o) => o.playerId === player.id)
       ).length;
-      const total = Math.max(perProp, count * perProp);
+      const total = Math.max(perProp * 2, count * perProp);
       player.cash += total;
       summary = `${count} tapu için +${total}M teşvik alındı.`;
       break;
@@ -917,19 +954,19 @@ export function drawAndApplyCard(
     }
     case 'go_to_jail': {
       player.position = JAIL_TILE_ID;
-      player.jailTurns = 1;
-      summary = `Doğrudan Hapis karesine gönderildin!`;
+      player.jailTurns = JAIL_SENTENCE_TURNS;
+      summary = `Doğrudan Hapis karesine gönderildin (${JAIL_SENTENCE_TURNS} tur, çift zarla bedava çıkış veya ${BAIL_COST}M kefalet)!`;
       break;
     }
     case 'move_steps': {
       const delta = card.amount || 2;
       player.position = (player.position + delta + BOARD_SIZE) % BOARD_SIZE;
       if (delta > 0) {
-        player.cash += 40;
-        summary = `${delta} kare ileri gidildi (${room.tiles[player.position].name}) ve +40M prim alındı.`;
+        player.cash += 90;
+        summary = `${delta} kare ileri gidildi (${room.tiles[player.position].name}) ve +90M prim alındı.`;
       } else {
-        player.cash -= 40;
-        summary = `${Math.abs(delta)} kare geri gidildi (${room.tiles[player.position].name}) ve -40M masraf ödendi.`;
+        player.cash -= 90;
+        summary = `${Math.abs(delta)} kare geri gidildi (${room.tiles[player.position].name}) ve -90M masraf ödendi.`;
       }
       break;
     }
@@ -988,11 +1025,11 @@ export function drawAndApplyCard(
       break;
     }
     case 'vault_relief': {
-      const amt = card.amount || 70;
+      const amt = card.amount || 160;
       player.cash += amt;
-      room.vaultDeficit = Math.max(0, room.vaultDeficit - 50);
+      room.vaultDeficit = Math.max(0, room.vaultDeficit - 80);
       room.currentSalary = getSalaryForDeficit(room.vaultDeficit);
-      summary = `+${amt}M ödül alındı ve kasa açığı 50M azaltıldı!`;
+      summary = `+${amt}M ödül alındı ve kasa açığı 80M azaltıldı!`;
       break;
     }
   }
@@ -1434,12 +1471,12 @@ export function bankerEmbezzle(
   // Stolen funds go into the Banker's SECRET OFFSHORE STASH (bankerStash) — NOT visible public cash!
   // And vault salary drop is revealed silently at round wrap (not the exact millisecond of stealing!)
   if (kind === 'small') {
-    stolenAmount = 50;
-    room.bankerStash += 50;
-    room.vaultDeficit += 50;
+    stolenAmount = 80;
+    room.bankerStash += 80;
+    room.vaultDeficit += 80;
     room.bankerSuspicion = Math.min(100, room.bankerSuspicion + 10);
   } else if (kind === 'large') {
-    stolenAmount = modeOrAmount === 100 ? 100 : 120;
+    stolenAmount = modeOrAmount === 100 ? 100 : 200;
     room.bankerStash += stolenAmount;
     room.vaultDeficit += stolenAmount;
     room.bankerSuspicion = Math.min(100, room.bankerSuspicion + 28);
@@ -1449,11 +1486,11 @@ export function bankerEmbezzle(
     if (others.length === 0) {
       return { ok: false, error: 'Komisyon kesilecek başka oyuncu yok.' };
     }
-    const perPlayer = 15;
+    const perPlayer = 30;
     stolenAmount = others.length * perPlayer;
     room.bankerStash += stolenAmount;
     room.pendingSkimCount += 1;
-    room.vaultDeficit += 25;
+    room.vaultDeficit += 40;
     room.bankerSuspicion = Math.min(100, room.bankerSuspicion + 18);
   }
 
@@ -1502,11 +1539,11 @@ export function bankerCookBooks(
   if (room.bankerCookedThisTurn) {
     return { ok: false, error: 'Bu turda zaten kayıtları makyajladın.' };
   }
-  if (getSpendingPower(room, player) < 35) {
-    return { ok: false, error: 'Kayıtları makyajlamak için 35M gerekli.' };
+  if (getSpendingPower(room, player) < 60) {
+    return { ok: false, error: 'Kayıtları makyajlamak için 60M gerekli.' };
   }
 
-  spendFromPlayer(room, player, 35);
+  spendFromPlayer(room, player, 60);
   room.bankerSuspicion = Math.max(0, room.bankerSuspicion - 20);
   room.bankerCookedThisTurn = true;
 
@@ -1533,13 +1570,13 @@ export function bankerRefundVault(
   if (room.vaultDeficit <= 0) {
     return { ok: false, error: 'Kasa zaten tam dolu, açık yok.' };
   }
-  if (getSpendingPower(room, player) < 60) {
-    return { ok: false, error: 'Kasaya iade yapmak için 60M gerekli.' };
+  if (getSpendingPower(room, player) < 100) {
+    return { ok: false, error: 'Kasaya iade yapmak için 100M gerekli.' };
   }
 
   const prevSalary = room.currentSalary;
-  spendFromPlayer(room, player, 60);
-  room.vaultDeficit = Math.max(0, room.vaultDeficit - 60);
+  spendFromPlayer(room, player, 100);
+  room.vaultDeficit = Math.max(0, room.vaultDeficit - 100);
   room.currentSalary = getSalaryForDeficit(room.vaultDeficit);
   room.bankerSuspicion = Math.max(0, room.bankerSuspicion - 15);
 
@@ -1662,11 +1699,11 @@ export function auditBanker(
     return { ok: true, sound: 'pop' };
   }
 
-  // False accusation penalty: 150M defamation compensation + 1 turn in jail
+  // False accusation penalty: 300M defamation compensation + 3 turns in jail
   current.cash -= DEFAMATION_FINE;
   banker.cash += DEFAMATION_FINE;
   current.position = JAIL_TILE_ID;
-  current.jailTurns = 1;
+  current.jailTurns = JAIL_SENTENCE_TURNS;
   current.consecutiveDoubles = 0;
   room.doubleBonusRoll = false;
   // Set post_roll BEFORE rescue check so even after recovering from rescue, jailed player cannot roll on the same turn
@@ -1681,7 +1718,7 @@ export function auditBanker(
     stolenAmount: 0,
     penaltyPaid: DEFAMATION_FINE,
     usedFreeAudit: false,
-    message: `ASILSIZ İHBAR! Bankacı ${banker.name} temiz çıktı. ${current.name} ${DEFAMATION_FINE}M İftira Tazminatı ödedi ve 1 tur Hapse girdi!`,
+    message: `ASILSIZ İHBAR! Bankacı ${banker.name} temiz çıktı. ${current.name} ${DEFAMATION_FINE}M İftira Tazminatı ödedi ve ${JAIL_SENTENCE_TURNS} tur Hapse girdi!`,
   };
   room.lastAuditResult = result;
   pushNews(room, `⚖️ ${result.message}`, 'audit');
@@ -1947,8 +1984,8 @@ export function requestLoan(
   if (!borrower || !lender) return { ok: false, error: 'Oyuncu bulunamadı.' };
 
   const principal = Math.round(amount);
-  if (principal < 20 || principal > 500) {
-    return { ok: false, error: 'Borç tutarı 20M ile 500M arasında olmalıdır.' };
+  if (principal < 20 || principal > 1000) {
+    return { ok: false, error: 'Borç tutarı 20M ile 1000M arasında olmalıdır.' };
   }
 
   const repayAmount = Math.round(principal * 1.2);
@@ -2351,7 +2388,7 @@ function advanceTurnIndex(room: InternalRoomState): void {
 
     if (room.pendingSkimCount > 0) {
       const banker = getBanker(room);
-      const totalFee = room.pendingSkimCount * 15;
+      const totalFee = room.pendingSkimCount * 30;
       room.pendingSkimCount = 0;
       for (const p of room.players) {
         if (!p.bankrupt && p.id !== banker?.id) {
@@ -2584,7 +2621,7 @@ export function runBotStep(room: InternalRoomState): boolean {
       }
     }
 
-    if (current.jailTurns > 0 && current.cash >= 260) {
+    if (current.jailTurns > 0 && current.cash >= 500) {
       if (payBail(room, current.id).ok) {
         return true;
       }

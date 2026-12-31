@@ -585,7 +585,7 @@ export const TradeTab: React.FC<TradeTabProps> = ({
             <input
               type="range"
               min={20}
-              max={400}
+              max={800}
               step={20}
               value={loanAmount}
               onChange={(e) => setLoanAmount(Number(e.target.value))}

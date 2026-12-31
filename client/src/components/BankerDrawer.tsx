@@ -48,7 +48,7 @@ export const BankerDrawer: React.FC<BankerDrawerProps> = ({
   const hasRecentTrace = secret.recentLogs.length > 0;
   const recentTotal = secret.recentLogs.reduce((a, b) => a + b.amount, 0);
   const activeOtherCount = players.filter((p) => !p.bankrupt).length - 1;
-  const skimTotal = Math.max(0, activeOtherCount * 15);
+  const skimTotal = Math.max(0, activeOtherCount * 30);
   const totalPower = myCash + secret.stash;
 
   const kindLabels = {
@@ -107,10 +107,10 @@ export const BankerDrawer: React.FC<BankerDrawerProps> = ({
             {secret.stash > 0 && (
               <button
                 type="button"
-                onClick={() => onLaunderStash(50)}
+                onClick={() => onLaunderStash(100)}
                 className="w-full py-1.5 rounded-lg bg-[#D4A359] hover:bg-[#B8873D] text-[#2C3531] text-[11px] font-extrabold"
               >
-                💧 Açık Hesaba Aktar (+{Math.min(50, secret.stash)}M Akla)
+                💧 Açık Hesaba Aktar (+{Math.min(100, secret.stash)}M Akla)
               </button>
             )}
           </div>
@@ -170,7 +170,7 @@ export const BankerDrawer: React.FC<BankerDrawerProps> = ({
                 ) : (
                   <>
                     <strong>Kayıtların tamamen temiz!</strong> Son 3 turda iz yok —
-                    şimdi biri denetlerse 150M iftira tazminatı kazanırsın!
+                    şimdi biri denetlerse 300M iftira tazminatı kazanırsın!
                   </>
                 )}
               </div>
@@ -235,7 +235,7 @@ export const BankerDrawer: React.FC<BankerDrawerProps> = ({
                 className="p-2.5 rounded-xl bg-[#FBF3E4] hover:bg-[#F5E6C8] disabled:opacity-45 border border-[#EEDAB8] text-left transition-colors"
               >
                 <div className="text-xs font-extrabold text-[#9E722C] flex items-center gap-1">
-                  <Coins className="w-3.5 h-3.5" /> +50M Sızdır
+                  <Coins className="w-3.5 h-3.5" /> +80M Sızdır
                 </div>
                 <div className="text-[10px] text-[#7D663E] mt-0.5">
                   Düşük risk • Şüphe +%10
@@ -249,7 +249,7 @@ export const BankerDrawer: React.FC<BankerDrawerProps> = ({
                 className="p-2.5 rounded-xl bg-[#FCECEC] hover:bg-[#F8DADA] disabled:opacity-45 border border-[#F2CACA] text-left transition-colors"
               >
                 <div className="text-xs font-extrabold text-[#BD4F4F] flex items-center gap-1">
-                  <Coins className="w-3.5 h-3.5" /> +120M Vurgun
+                  <Coins className="w-3.5 h-3.5" /> +200M Vurgun
                 </div>
                 <div className="text-[10px] text-[#8E4B4B] mt-0.5">
                   Yüksek risk • Şüphe +%28
@@ -269,7 +269,7 @@ export const BankerDrawer: React.FC<BankerDrawerProps> = ({
                   Gizli Komisyon Tırtıkla (+{skimTotal}M)
                 </div>
                 <div className="text-[10px] text-[#6B7671]">
-                  Diğer her oyuncudan 15M keser • Kasa açığı sadece +25M
+                  Diğer her oyuncudan 30M keser • Kasa açığı sadece +40M
                 </div>
               </div>
               <span className="text-[10px] font-bold text-[#D96B6B] shrink-0">
@@ -286,22 +286,22 @@ export const BankerDrawer: React.FC<BankerDrawerProps> = ({
 
             <button
               type="button"
-              disabled={totalPower < 35 || secret.cookedThisTurn}
+              disabled={totalPower < 60 || secret.cookedThisTurn}
               onClick={onCookBooks}
               className="w-full py-2.5 px-3 rounded-xl bg-[#5F8575] hover:bg-[#4B6B5E] disabled:opacity-45 text-white text-xs font-extrabold flex items-center justify-center gap-1.5"
             >
               <Sparkles className="w-4 h-4" />
-              Kayıtları Makyajla (-35M • Şüphe -%20 & İz -1 Tur)
+              Kayıtları Makyajla (-60M • Şüphe -%20 & İz -1 Tur)
             </button>
 
             <button
               type="button"
-              disabled={totalPower < 60 || vaultDeficit <= 0}
+              disabled={totalPower < 100 || vaultDeficit <= 0}
               onClick={onRefundVault}
               className="w-full py-2.5 px-3 rounded-xl bg-[#2C3531] hover:bg-[#1E2522] disabled:opacity-45 text-white text-xs font-extrabold flex items-center justify-center gap-1.5"
             >
               <Landmark className="w-4 h-4 text-[#D4A359]" />
-              Kasaya İade Et (-60M • Kasa Açığını & Maaşı Düzelt)
+              Kasaya İade Et (-100M • Kasa Açığını & Maaşı Düzelt)
             </button>
           </div>
         </div>

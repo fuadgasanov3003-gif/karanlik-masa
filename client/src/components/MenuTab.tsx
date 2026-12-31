@@ -131,7 +131,7 @@ export const MenuTab: React.FC<MenuTabProps> = ({
         <div className="p-2.5 rounded-xl bg-[#FCECEC]/70 border border-[#F2CACA] text-[11px] text-[#8E3C3C] flex items-start gap-2">
           <Shield className="w-4 h-4 shrink-0 mt-0.5" />
           <span>
-            <strong>Bankacıyı Denetle:</strong> Bankacı son 3 turda para çaldıysa 2 katı ceza öder ve yetkisi suçlayana geçer. Temizse suçlayan 150M iftira tazminatı öder ve 1 tur hapse girer!
+            <strong>Bankacıyı Denetle:</strong> Bankacı son 3 turda para çaldıysa 2 katı ceza öder ve yetkisi suçlayana geçer. Temizse suçlayan 300M iftira tazminatı öder ve 3 tur hapse girer!
           </span>
         </div>
       </div>

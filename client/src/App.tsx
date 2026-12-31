@@ -646,11 +646,11 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => emitAction('pay_bail')}
-                      disabled={(me?.cash || 0) < 100}
+                      disabled={((me?.cash || 0) + (room.bankerSecret?.stash || 0)) < 250}
                       className="px-3 py-3 rounded-xl bg-[#D4A359] hover:bg-[#B8873D] disabled:opacity-40 text-white text-xs font-extrabold flex items-center justify-center gap-1 shrink-0"
                     >
                       <Unlock className="w-4 h-4" />
-                      100M Kefalet
+                      250M Kefalet
                     </button>
                   )}
 
@@ -661,7 +661,9 @@ export default function App() {
                       className="flex-1 py-3 rounded-xl bg-[#5F8575] hover:bg-[#4B6B5E] active:scale-[0.99] text-white text-sm font-extrabold shadow-sm flex items-center justify-center gap-2 transition-all"
                     >
                       <Dices className="w-5 h-5" />
-                      {(me?.jailTurns || 0) > 0 ? 'HAPİSTE BEKLE (1 TUR)' : 'ZAR AT (2 ZAR)'}
+                      {(me?.jailTurns || 0) > 0
+                        ? `ÇİFT ZARLA ÇIKMAYI DENE (${me?.jailTurns} TUR)`
+                        : 'ZAR AT (2 ZAR)'}
                     </button>
                   ) : isMyTurn && room.turnPhase === 'post_roll' && room.doubleBonusRoll ? (
                     <button
@@ -953,9 +955,9 @@ export default function App() {
                 'banker_embezzle',
                 { mode },
                 mode === 'small'
-                  ? 'Gizli kasana +50M sızdırıldı (kimse görmedi)!'
+                  ? 'Gizli kasana +80M sızdırıldı (kimse görmedi)!'
                   : mode === 'large'
-                  ? 'Gizli kasana +120M vurgun aktarıldı!'
+                  ? 'Gizli kasana +200M vurgun aktarıldı!'
                   : 'Gizli komisyon dönem sonu kesilmek üzere ayarlandı!'
               )
             }
@@ -977,7 +979,7 @@ export default function App() {
               emitAction(
                 'banker_refund_vault',
                 undefined,
-                'Kasaya 60M iade edildi, maaş dengesi güçlendirildi!'
+                'Kasaya 100M iade edildi, maaş dengesi güçlendirildi!'
               )
             }
           />

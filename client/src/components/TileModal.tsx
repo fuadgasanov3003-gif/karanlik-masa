@@ -142,11 +142,11 @@ export const TileModal: React.FC<TileModalProps> = ({
               {tile.type === 'start' &&
                 `Başlangıç karesinden her geçişte güncel kasa maaşı (${room.currentSalary}M) ödenir. Kasa açığı büyürse maaş düşer!`}
               {tile.type === 'jail' &&
-                'Buraya düşen oyuncu 1 tur bekler veya sırası geldiğinde 100M kefaletle hemen çıkar.'}
+                'Buraya düşen oyuncu 3 tur bekler. Sırası geldiğinde çift zar atarak BEDAVA çıkabilir veya 250M kefaletle hemen özgür olabilir!'}
               {tile.type === 'tax' &&
-                'Bu kareye inen oyuncu belediyeye 100M vergi öder.'}
+                'Bu kareye inen oyuncu belediyeye 200M vergi öder.'}
               {tile.type === 'bank_auction' &&
-                'Buraya inen oyuncu +50M Banka Temettüsü kazanır ve rastgele sahipsiz bir semt için %20 indirimli ihale hakkı açılır!'}
+                'Buraya inen oyuncu +120M Banka Temettüsü kazanır ve rastgele sahipsiz bir semt için %20 indirimli ihale hakkı açılır!'}
               {tile.type === 'opportunity' &&
                 'Şansına güven! İmar Affı, Vergi İadesi veya İçeriden Bilgi gibi 12 farklı Fırsat kartından biri çekilir.'}
               {tile.type === 'crisis' &&

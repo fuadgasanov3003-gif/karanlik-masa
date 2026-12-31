@@ -114,18 +114,39 @@ describe('Karanlık Masa — Symmetrical 11x11 (40-Tile) Game Engine', () => {
     expect(p0.consecutiveDoubles).toBe(2);
     expect(room.doubleBonusRoll).toBe(true);
 
-    // 3rd consecutive double: [3, 3] -> STRAIGHT TO JAIL (tile 10)!
+    // 3rd consecutive double: [3, 3] -> STRAIGHT TO JAIL (tile 10) for 3 turns!
     const jailRoll = rollDice(room, p0.id, [3, 3]);
     expect(jailRoll.ok).toBe(true);
     expect(jailRoll.sound).toBe('alarm');
     expect(p0.position).toBe(JAIL_TILE_ID);
-    expect(p0.jailTurns).toBe(1);
+    expect(p0.jailTurns).toBe(3);
     expect(p0.consecutiveDoubles).toBe(0);
     expect(room.doubleBonusRoll).toBe(false);
     expect(endTurn(room, p0.id).ok).toBe(true);
 
+    // Verify 3-turn Jail + classic doubles free escape!
+    const { room: jailRoom, p0: jp0, p1: jp1, p2: jp2, p3: jp3 } = setupFourPlayerGame();
+    jp0.position = JAIL_TILE_ID;
+    jp0.jailTurns = 3;
+    // Turn 1 in Jail: non-double [2, 5] -> stays in Jail, 2 turns left
+    expect(rollDice(jailRoom, jp0.id, [2, 5]).ok).toBe(true);
+    expect(jp0.position).toBe(JAIL_TILE_ID);
+    expect(jp0.jailTurns).toBe(2);
+    expect(endTurn(jailRoom, jp0.id).ok).toBe(true);
+    // Advance back to jp0
+    expect(rollDice(jailRoom, jp1.id, [1, 2]).ok && endTurn(jailRoom, jp1.id).ok).toBe(true);
+    expect(rollDice(jailRoom, jp2.id, [1, 2]).ok && endTurn(jailRoom, jp2.id).ok).toBe(true);
+    expect(rollDice(jailRoom, jp3.id, [1, 2]).ok && endTurn(jailRoom, jp3.id).ok).toBe(true);
+    // Turn 2 in Jail: rolls DOUBLES [3, 3] -> escapes FREE & moves 6 tiles (10 -> 16 Galata), no bonus roll!
+    expect(rollDice(jailRoom, jp0.id, [3, 3]).ok).toBe(true);
+    expect(jp0.jailTurns).toBe(0);
+    expect(jp0.position).toBe(16);
+    expect(jailRoom.doubleBonusRoll).toBe(false);
+    expect(endTurn(jailRoom, jp0.id).ok).toBe(true);
+
     // Wrap around tile 38 -> 1 collects 200M salary
     const { room: wrapRoom, p0: wp0 } = setupFourPlayerGame();
+    expect(wp0.cash).toBe(2000);
     wp0.position = 38;
     const cashBeforeWrap = wp0.cash;
     expect(rollDice(wrapRoom, wp0.id, [1, 2]).ok).toBe(true); // (38 + 3) % 40 = 1 (Kadıköy)
@@ -263,7 +284,7 @@ describe('Karanlık Masa — Symmetrical 11x11 (40-Tile) Game Engine', () => {
     expect(p2.cash).toBe(p2BeforeRent - 40);
     expect(p0.cash).toBe(p0BeforeRent + 24);
     expect(p1.cash).toBe(p1BeforeRent + 16);
-    expect(p3.cash).toBe(2500);
+    expect(p3.cash).toBe(2000);
   });
 
   it('handles secret share sale (betrayal) anonymously and hides pending offer from co-owner', () => {
@@ -294,50 +315,50 @@ describe('Karanlık Masa — Symmetrical 11x11 (40-Tile) Game Engine', () => {
     const { room, p0, p1, p2, p3 } = setupFourPlayerGame();
     expect(p0.role).toBe('banker');
 
-    // Large heist (+120M) goes to SECRET STASH (public cash stays 2500M — zero instant giveaway!)
+    // Large heist (+200M) goes to SECRET STASH (public cash stays 2000M — zero instant giveaway!)
     expect(bankerEmbezzle(room, p0.id, 'large').ok).toBe(true);
-    expect(p0.cash).toBe(2500);
-    expect(room.bankerStash).toBe(120);
-    expect(room.vaultDeficit).toBe(120);
+    expect(p0.cash).toBe(2000);
+    expect(room.bankerStash).toBe(200);
+    expect(room.vaultDeficit).toBe(200);
     // Salary does NOT drop immediately on the exact millisecond of click
     expect(room.currentSalary).toBe(200);
-    expect(getSalaryForDeficit(50)).toBe(200); // 1 small steal stays completely invisible!
+    expect(getSalaryForDeficit(80)).toBe(200); // 1 small steal (+80M) stays completely invisible!
     expect(getSalaryForDeficit(400)).toBe(140);
 
-    // Banker launders 50M to visible cash
-    expect(bankerLaunderStash(room, p0.id, 50).ok).toBe(true);
-    expect(p0.cash).toBe(2550);
-    expect(room.bankerStash).toBe(70);
+    // Banker launders 100M to visible cash
+    expect(bankerLaunderStash(room, p0.id, 100).ok).toBe(true);
+    expect(p0.cash).toBe(2100);
+    expect(room.bankerStash).toBe(100);
 
-    // Cook books (-35M, ages trace) & Refund vault (-60M)
+    // Cook books (-60M, ages trace) & Refund vault (-100M)
     const traceTurnBefore = room.embezzleLogs[0].turn;
     expect(bankerCookBooks(room, p0.id).ok).toBe(true);
     expect(room.embezzleLogs[0].turn).toBe(traceTurnBefore - 1);
 
     expect(bankerRefundVault(room, p0.id).ok).toBe(true);
-    expect(room.vaultDeficit).toBe(60);
+    expect(room.vaultDeficit).toBe(100);
 
     expect(rollDice(room, p0.id, [1, 3]).ok).toBe(true);
     expect(endTurn(room, p0.id).ok).toBe(true);
 
-    // p1 audits corrupt Banker p0 -> 240M penalty seized from stash first, then visible cash!
+    // p1 audits corrupt Banker p0 -> 400M penalty seized from stash first, then visible cash!
     const p1Before = p1.cash;
     const p2Before = p2.cash;
     const p3Before = p3.cash;
     const p0TotalBeforeAudit = p0.cash + room.bankerStash;
     expect(auditBanker(room, p1.id).ok).toBe(true);
     expect(room.lastAuditResult?.caught).toBe(true);
-    expect(room.lastAuditResult?.penaltyPaid).toBe(240);
+    expect(room.lastAuditResult?.penaltyPaid).toBe(400);
     expect(room.bankerStash).toBe(0);
-    expect(p0.cash).toBe(p0TotalBeforeAudit - 240);
-    expect(p1.cash).toBe(p1Before + 80);
-    expect(p2.cash).toBe(p2Before + 80);
-    expect(p3.cash).toBe(p3Before + 80);
+    expect(p0.cash).toBe(p0TotalBeforeAudit - 400);
+    expect(p1.cash).toBe(p1Before + 134); // floor(400/3)=133 + remainder 1
+    expect(p2.cash).toBe(p2Before + 133);
+    expect(p3.cash).toBe(p3Before + 133);
     expect(p1.role).toBe('banker');
 
-    // New Banker p1 queues 'skim' (+45M into p1's secret stash, fee applied silently on round wrap!)
+    // New Banker p1 queues 'skim' (+90M into p1's secret stash, 30M/player applied silently on round wrap!)
     expect(bankerEmbezzle(room, p1.id, 'skim').ok).toBe(true);
-    expect(room.bankerStash).toBe(45);
+    expect(room.bankerStash).toBe(90);
     expect(room.pendingSkimCount).toBe(1);
   });
 
@@ -347,8 +368,8 @@ describe('Karanlık Masa — Symmetrical 11x11 (40-Tile) Game Engine', () => {
     expect(sendWhisper(room, p0.id, p1.id, 'Beni denetleme!', 40, 'audit_truce').ok).toBe(true);
     const trucePact = room.secretPacts[0];
     expect(respondPact(room, p1.id, trucePact.id, true).ok).toBe(true);
-    expect(p0.cash).toBe(2460);
-    expect(p1.cash).toBe(2540);
+    expect(p0.cash).toBe(1960);
+    expect(p1.cash).toBe(2040);
 
     expect(rollDice(room, p0.id, 1).ok).toBe(true);
     expect(buyTile(room, p0.id, 1).ok).toBe(true);
@@ -370,7 +391,7 @@ describe('Karanlık Masa — Symmetrical 11x11 (40-Tile) Game Engine', () => {
     expect(waiverPact.status).toBe('used');
   });
 
-  it('penalizes false audit on clean Banker with 150M fine + jail (tile 10), while Inspector gets 1 free audit', () => {
+  it('penalizes false audit on clean Banker with 300M fine + 3-turn jail (tile 10), while Inspector gets 1 free audit', () => {
     const { room, p0, p1, p2, p3 } = setupFourPlayerGame();
 
     expect(rollDice(room, p0.id, 4).ok).toBe(true);
@@ -379,10 +400,10 @@ describe('Karanlık Masa — Symmetrical 11x11 (40-Tile) Game Engine', () => {
     const p0CashBefore = p0.cash;
     const p1CashBefore = p1.cash;
     expect(auditBanker(room, p1.id).ok).toBe(true);
-    expect(p1.cash).toBe(p1CashBefore - 150);
-    expect(p0.cash).toBe(p0CashBefore + 150);
+    expect(p1.cash).toBe(p1CashBefore - 300);
+    expect(p0.cash).toBe(p0CashBefore + 300);
     expect(p1.position).toBe(JAIL_TILE_ID);
-    expect(p1.jailTurns).toBe(1);
+    expect(p1.jailTurns).toBe(3);
 
     expect(endTurn(room, p1.id).ok).toBe(true);
     expect(rollDice(room, p2.id, 4).ok).toBe(true);
@@ -401,21 +422,21 @@ describe('Karanlık Masa — Symmetrical 11x11 (40-Tile) Game Engine', () => {
     const p1BeforeBail = p1.cash;
     expect(payBail(room, p1.id).ok).toBe(true);
     expect(p1.jailTurns).toBe(0);
-    expect(p1.cash).toBe(p1BeforeBail - 100);
+    expect(p1.cash).toBe(p1BeforeBail - 250);
   });
 
   it('resolves Opportunity & Crisis cards, loans, 30s Emergency Rescue, and smooth Bot turns', () => {
     const { room, p0, p1, p2, p3 } = setupFourPlayerGame();
 
-    // Tile 2 Opportunity ('Vergi İadesi', +110M)
+    // Tile 2 Opportunity ('Vergi İadesi', +220M)
     expect(rollDice(room, p0.id, 2, 1).ok).toBe(true);
-    expect(p0.cash).toBe(2610);
+    expect(p0.cash).toBe(2220);
     expect(endTurn(room, p0.id).ok).toBe(true);
 
-    // Tile 7 Crisis ('Şantiye Grevi', -100M)
+    // Tile 7 Crisis ('Şantiye Grevi', -260M)
     p1.position = 5;
     expect(rollDice(room, p1.id, 2, 2).ok).toBe(true);
-    expect(p1.cash).toBe(2400);
+    expect(p1.cash).toBe(1740);
     expect(endTurn(room, p1.id).ok).toBe(true);
 
     // Loan test
@@ -424,14 +445,13 @@ describe('Karanlık Masa — Symmetrical 11x11 (40-Tile) Game Engine', () => {
     expect(respondLoan(room, p1.id, loan.id, true).ok).toBe(true);
     expect(loan.repayAmount).toBe(120);
 
-    // Emergency rescue on Tax tile (tile 30)
-    p2.position = 1;
+    // Emergency rescue on Tax tile (tile 30, -200M)
     room.tiles[1].owners = [{ playerId: p2.id, percentage: 100 }];
-    p2.cash = 40;
+    p2.cash = 140;
     p2.position = 28;
-    expect(rollDice(room, p2.id, 2).ok).toBe(true); // tile 30 Vergi (-100M) -> -60M
+    expect(rollDice(room, p2.id, 2).ok).toBe(true); // tile 30 Vergi (-200M) -> -60M
     expect(room.turnPhase).toBe('rescue');
-    expect(sellShareToBank(room, p2.id, 1).ok).toBe(true);
+    expect(sellShareToBank(room, p2.id, 1).ok).toBe(true); // +60M -> 0M
     expect(p2.cash).toBe(0);
     expect(room.rescue).toBeNull();
     expect(endTurn(room, p2.id).ok).toBe(true);
