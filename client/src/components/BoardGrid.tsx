@@ -178,7 +178,9 @@ export const BoardGrid: React.FC<BoardGridProps> = ({
           {/* Top: Turn Counter & Salary Health */}
           <div className="flex items-center justify-between gap-1">
             <span className="px-2 py-0.5 rounded-full bg-white border border-[#E5DDD0] text-[10px] font-extrabold text-[#2C3531]">
-              TUR {room.turnNumber}/{room.maxTurns}
+              {room.maxTurns === 0
+                ? `TUR ${room.turnNumber} • ∞`
+                : `TUR ${room.turnNumber}/${room.maxTurns}`}
             </span>
             <span
               className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${

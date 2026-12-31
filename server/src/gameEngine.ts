@@ -60,6 +60,8 @@ export interface InternalRoomState {
   bankAuctionTileId: number | null;
   embezzleLogs: EmbezzleRecord[];
   bankerSuspicion: number;
+  bankerStash: number; // Secret offshore stash only visible to Banker
+  pendingSkimCount: number; // Delayed skim processed silently at round wrap
   bankerEmbezzledThisTurn: boolean;
   bankerCookedThisTurn: boolean;
   endGameAwards: EndGameAward[];
@@ -159,6 +161,8 @@ export function createRoom(
     bankAuctionTileId: null,
     embezzleLogs: [],
     bankerSuspicion: 0,
+    bankerStash: 0,
+    pendingSkimCount: 0,
     bankerEmbezzledThisTurn: false,
     bankerCookedThisTurn: false,
     endGameAwards: [],
@@ -207,7 +211,7 @@ export function joinRoom(
 
   const usedAvatars = new Set(room.players.map((p) => p.avatar));
   const chosenAvatar =
-    avatar && AVATARS.includes(avatar)
+    avatar && AVATARS.includes(avatar) && !usedAvatars.has(avatar)
       ? avatar
       : AVATARS.find((a) => !usedAvatars.has(a)) || AVATARS[room.players.length % AVATARS.length];
 
@@ -372,6 +376,30 @@ export function updateDistrictNames(
   return { ok: true };
 }
 
+export function changeAvatar(
+  room: InternalRoomState,
+  playerId: string,
+  newAvatar: string
+): ActionResult {
+  if (room.status !== 'lobby') {
+    return { ok: false, error: 'Avatar sadece lobide değiştirilebilir.' };
+  }
+  if (!AVATARS.includes(newAvatar)) {
+    return { ok: false, error: 'Geçersiz avatar.' };
+  }
+  const player = room.players.find((p) => p.id === playerId);
+  if (!player) return { ok: false, error: 'Oyuncu bulunamadı.' };
+
+  const takenByOther = room.players.some(
+    (p) => p.id !== playerId && p.avatar === newAvatar
+  );
+  if (takenByOther) {
+    return { ok: false, error: 'Bu avatar başka bir oyuncu tarafından seçilmiş!' };
+  }
+  player.avatar = newAvatar;
+  return { ok: true, sound: 'pop' };
+}
+
 export function updateGameSettings(
   room: InternalRoomState,
   requesterId: string,
@@ -385,7 +413,7 @@ export function updateGameSettings(
     return { ok: false, error: 'Oyun başladıktan sonra ayarlar değiştirilemez.' };
   }
   if (settings.maxTurns !== undefined) {
-    const allowed = [30, 50, 70];
+    const allowed = [0, 30, 50, 70]; // 0 = Unlimited (Son kişi kalana kadar)
     room.maxTurns = allowed.includes(settings.maxTurns) ? settings.maxTurns : DEFAULT_MAX_TURNS;
   }
   return { ok: true };
@@ -419,6 +447,8 @@ export function startGame(
   room.currentSalary = 200;
   room.embezzleLogs = [];
   room.bankerSuspicion = 0;
+  room.bankerStash = 0;
+  room.pendingSkimCount = 0;
   room.bankerEmbezzledThisTurn = false;
   room.bankerCookedThisTurn = false;
   room.secretPacts = [];
@@ -476,6 +506,26 @@ export function getCurrentPlayer(room: InternalRoomState): PlayerState {
 
 export function getBanker(room: InternalRoomState): PlayerState | undefined {
   return room.players.find((p) => p.role === 'banker' && !p.bankrupt);
+}
+
+/**
+ * Total spending power for a player (Banker can seamlessly draw from secret offshore stash!)
+ */
+export function getSpendingPower(room: InternalRoomState, player: PlayerState): number {
+  return player.cash + (player.role === 'banker' ? room.bankerStash : 0);
+}
+
+/**
+ * Deducts cost from player; if Banker's visible cash is short, quietly draws remainder from offshore stash.
+ */
+function spendFromPlayer(room: InternalRoomState, player: PlayerState, amount: number): void {
+  if (player.role === 'banker' && room.bankerStash > 0 && player.cash < amount) {
+    const fromStash = Math.min(room.bankerStash, amount - Math.max(0, player.cash));
+    room.bankerStash -= fromStash;
+    player.cash -= amount - fromStash;
+    return;
+  }
+  player.cash -= amount;
 }
 
 export function creditRealtorCommission(
@@ -992,11 +1042,11 @@ export function buyTile(
   }
 
   const cost = isAuction ? Math.round(tile.price * 0.8) : tile.price;
-  if (player.cash < cost) {
+  if (getSpendingPower(room, player) < cost) {
     return { ok: false, error: `Yetersiz bakiye (${cost}M gerekli).` };
   }
 
-  player.cash -= cost;
+  spendFromPlayer(room, player, cost);
   tile.owners = [{ playerId: player.id, percentage: 100 }];
   if (isAuction) {
     room.bankAuctionTileId = null;
@@ -1042,7 +1092,7 @@ export function buildHouse(
       owner.role === 'contractor'
         ? Math.round(rawShareCost * 0.85)
         : rawShareCost;
-    if (owner.cash < finalCost) {
+    if (getSpendingPower(room, owner) < finalCost) {
       return {
         ok: false,
         error: `${owner.name} ev inşaat payı (${finalCost}M) için yeterli nakde sahip değil.`,
@@ -1052,7 +1102,7 @@ export function buildHouse(
   }
 
   for (const pay of payments) {
-    pay.player.cash -= pay.cost;
+    spendFromPlayer(room, pay.player, pay.cost);
   }
 
   tile.houses += 1;
@@ -1364,7 +1414,6 @@ export function bankerEmbezzle(
     return { ok: false, error: 'Bu turda zaten gizli bir operasyon yaptın.' };
   }
 
-  const prevSalary = room.currentSalary;
   const kind: EmbezzleRecord['kind'] =
     modeOrAmount === 'skim'
       ? 'skim'
@@ -1374,39 +1423,33 @@ export function bankerEmbezzle(
 
   let stolenAmount = 0;
 
+  // Stolen funds go into the Banker's SECRET OFFSHORE STASH (bankerStash) — NOT visible public cash!
+  // And vault salary drop is revealed silently at round wrap (not the exact millisecond of stealing!)
   if (kind === 'small') {
     stolenAmount = 50;
-    player.cash += 50;
+    room.bankerStash += 50;
     room.vaultDeficit += 50;
     room.bankerSuspicion = Math.min(100, room.bankerSuspicion + 10);
   } else if (kind === 'large') {
     stolenAmount = modeOrAmount === 100 ? 100 : 120;
-    player.cash += stolenAmount;
+    room.bankerStash += stolenAmount;
     room.vaultDeficit += stolenAmount;
     room.bankerSuspicion = Math.min(100, room.bankerSuspicion + 28);
   } else {
-    // Gizli Komisyon Tırtıkla: 15M from each other active player
+    // Gizli Komisyon Tırtıkla: queued silently for round-end settlement so nobody knows the exact click time!
     const others = room.players.filter((p) => !p.bankrupt && p.id !== player.id);
     if (others.length === 0) {
       return { ok: false, error: 'Komisyon kesilecek başka oyuncu yok.' };
     }
     const perPlayer = 15;
-    for (const o of others) {
-      o.cash -= perPlayer;
-      stolenAmount += perPlayer;
-    }
-    player.cash += stolenAmount;
+    stolenAmount = others.length * perPlayer;
+    room.bankerStash += stolenAmount;
+    room.pendingSkimCount += 1;
     room.vaultDeficit += 25;
     room.bankerSuspicion = Math.min(100, room.bankerSuspicion + 18);
-    pushNews(
-      room,
-      `🏦 Banka işlem kesintisi uygulandı: Diğer oyuncuların hesaplarından ${perPlayer}M çekildi.`,
-      'crisis'
-    );
   }
 
   player.stats.totalEmbezzled += stolenAmount;
-  room.currentSalary = getSalaryForDeficit(room.vaultDeficit);
   room.bankerEmbezzledThisTurn = true;
   room.embezzleLogs.push({
     id: genId('emb'),
@@ -1416,14 +1459,25 @@ export function bankerEmbezzle(
     kind,
   });
 
-  if (room.currentSalary < prevSalary) {
-    pushNews(
-      room,
-      `📉 Kasa açığı hissediliyor! Başlangıç geçiş maaşı ${room.currentSalary}M seviyesine düştü.`,
-      'crisis'
-    );
-  }
+  return { ok: true, sound: 'banker' };
+}
 
+export function bankerLaunderStash(
+  room: InternalRoomState,
+  playerId: string,
+  amount = 50
+): ActionResult {
+  if (room.status !== 'playing') return { ok: false, error: 'Oyun aktif değil.' };
+  const player = room.players.find((p) => p.id === playerId && !p.bankrupt);
+  if (!player || player.role !== 'banker') {
+    return { ok: false, error: 'Bu işlem sadece Bankacıya özeldir.' };
+  }
+  if (room.bankerStash <= 0) {
+    return { ok: false, error: 'Gizli kasada aktarılacak para yok.' };
+  }
+  const transfer = Math.min(room.bankerStash, Math.max(10, Math.round(amount)));
+  room.bankerStash -= transfer;
+  player.cash += transfer;
   checkRescueNeeded(room);
   return { ok: true, sound: 'banker' };
 }
@@ -1440,15 +1494,15 @@ export function bankerCookBooks(
   if (room.bankerCookedThisTurn) {
     return { ok: false, error: 'Bu turda zaten kayıtları makyajladın.' };
   }
-  if (player.cash < 35) {
-    return { ok: false, error: 'Kayıtları makyajlamak için 35M nakit gerekli.' };
+  if (getSpendingPower(room, player) < 35) {
+    return { ok: false, error: 'Kayıtları makyajlamak için 35M gerekli.' };
   }
 
-  player.cash -= 35;
+  spendFromPlayer(room, player, 35);
   room.bankerSuspicion = Math.max(0, room.bankerSuspicion - 20);
   room.bankerCookedThisTurn = true;
 
-  // Actually shortens the audit trail: ages the oldest active trace by 1 turn!
+  // Shortens the audit trail: ages the oldest active trace by 1 turn!
   const activeLogs = room.embezzleLogs.filter(
     (e) => e.bankerId === player.id && room.turnNumber - e.turn <= 3
   );
@@ -1471,12 +1525,12 @@ export function bankerRefundVault(
   if (room.vaultDeficit <= 0) {
     return { ok: false, error: 'Kasa zaten tam dolu, açık yok.' };
   }
-  if (player.cash < 60) {
-    return { ok: false, error: 'Kasaya iade yapmak için 60M nakit gerekli.' };
+  if (getSpendingPower(room, player) < 60) {
+    return { ok: false, error: 'Kasaya iade yapmak için 60M gerekli.' };
   }
 
   const prevSalary = room.currentSalary;
-  player.cash -= 60;
+  spendFromPlayer(room, player, 60);
   room.vaultDeficit = Math.max(0, room.vaultDeficit - 60);
   room.currentSalary = getSalaryForDeficit(room.vaultDeficit);
   room.bankerSuspicion = Math.max(0, room.bankerSuspicion - 15);
@@ -1535,7 +1589,15 @@ export function auditBanker(
   if (recentLogs.length > 0) {
     const stolenAmount = recentLogs.reduce((sum, e) => sum + e.amount, 0);
     const penalty = stolenAmount * 2;
-    banker.cash -= penalty;
+    // Seize from secret offshore stash first, then from visible cash!
+    const seizedFromStash = Math.min(room.bankerStash, penalty);
+    room.bankerStash -= seizedFromStash;
+    banker.cash -= penalty - seizedFromStash;
+    // Any remaining leftover stash of the deposed banker is confiscated into the vault!
+    if (room.bankerStash > 0) {
+      room.vaultDeficit = Math.max(0, room.vaultDeficit - room.bankerStash);
+      room.bankerStash = 0;
+    }
 
     const others = room.players.filter((p) => !p.bankrupt && p.id !== banker.id);
     if (others.length > 0) {
@@ -2258,9 +2320,39 @@ function advanceTurnIndex(room: InternalRoomState): void {
 
   if (wrapped) {
     room.turnNumber += 1;
+
+    // Delayed round-end economic settlement so Banker steals aren't instantly exposed on click!
+    const newSalary = getSalaryForDeficit(room.vaultDeficit);
+    if (newSalary !== room.currentSalary) {
+      const dropped = newSalary < room.currentSalary;
+      room.currentSalary = newSalary;
+      pushNews(
+        room,
+        dropped
+          ? `📊 Dönemlik Kasa Raporu: Nakit dengesi zayıfladı — Başlangıç maaşı ${newSalary}M oldu.`
+          : `📊 Dönemlik Kasa Raporu: Kasa dengesi toparlandı — Başlangıç maaşı ${newSalary}M oldu.`,
+        dropped ? 'crisis' : 'info'
+      );
+    }
+
+    if (room.pendingSkimCount > 0) {
+      const banker = getBanker(room);
+      const totalFee = room.pendingSkimCount * 15;
+      room.pendingSkimCount = 0;
+      for (const p of room.players) {
+        if (!p.bankrupt && p.id !== banker?.id) {
+          p.cash -= totalFee;
+        }
+      }
+      pushNews(
+        room,
+        `🧾 Dönemlik banka işlem masrafı tahsil edildi (-${totalFee}M).`,
+        'crisis'
+      );
+    }
   }
 
-  if (room.turnNumber > room.maxTurns) {
+  if (room.maxTurns > 0 && room.turnNumber > room.maxTurns) {
     finishGame(room);
     return;
   }
@@ -2278,7 +2370,7 @@ export function calculatePlayerNetWorth(
   player: PlayerState
 ): number {
   if (player.bankrupt) return 0;
-  let worth = player.cash;
+  let worth = player.cash + (player.role === 'banker' ? room.bankerStash : 0);
   for (const tile of room.tiles) {
     const h = tile.owners.find((o) => o.playerId === player.id);
     if (h && tile.price) {
@@ -2601,6 +2693,7 @@ export function getPublicStateForPlayer(
     bankerSecret: isBanker
       ? {
           suspicion: room.bankerSuspicion,
+          stash: room.bankerStash,
           lastEmbezzleTurn:
             room.embezzleLogs.length > 0
               ? room.embezzleLogs[room.embezzleLogs.length - 1].turn

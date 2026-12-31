@@ -353,6 +353,7 @@ export default function App() {
           onJoinRoom={handleJoinRoom}
           onAddBot={() => emitAction('add_bot')}
           onRemoveBot={(botId) => emitAction('remove_bot', { botId })}
+          onChangeAvatar={(avatar) => emitAction('change_avatar', { avatar })}
           onUpdateDistricts={(names) =>
             emitAction('update_districts', { names }, 'Semt isimleri güncellendi!')
           }
@@ -536,12 +537,22 @@ export default function App() {
                     <div className="text-[10px] font-bold uppercase tracking-wider text-[#6B7671]">
                       Bakiyen
                     </div>
-                    <div
-                      className={`text-xl font-extrabold leading-tight ${
-                        (me?.cash ?? 0) < 0 ? 'text-[#D96B6B]' : 'text-[#2C3531]'
-                      }`}
-                    >
-                      {me?.cash ?? 0}M
+                    <div className="flex items-baseline gap-1.5">
+                      <span
+                        className={`text-xl font-extrabold leading-tight ${
+                          (me?.cash ?? 0) < 0 ? 'text-[#D96B6B]' : 'text-[#2C3531]'
+                        }`}
+                      >
+                        {me?.cash ?? 0}M
+                      </span>
+                      {isBanker && room.bankerSecret && room.bankerSecret.stash > 0 && (
+                        <span
+                          className="px-1.5 py-0.5 rounded-md bg-[#2C3531] text-[#D4A359] text-[10px] font-extrabold"
+                          title="Gizli Kasa (sadece sen görürsün)"
+                        >
+                          +{room.bankerSecret.stash}M 🔒
+                        </span>
+                      )}
                     </div>
                   </div>
 
@@ -589,7 +600,7 @@ export default function App() {
                           <div className="flex items-center gap-1.5 shrink-0">
                             <button
                               type="button"
-                              disabled={(me?.cash || 0) < standingTile.price}
+                              disabled={((me?.cash || 0) + (room.bankerSecret?.stash || 0)) < standingTile.price}
                               onClick={() => emitAction('buy_tile', { tileId: standingTile.id, isAuction: false })}
                               className="px-3 py-1.5 rounded-lg bg-[#5F8575] hover:bg-[#4B6B5E] disabled:opacity-40 text-white text-xs font-extrabold"
                             >
@@ -617,7 +628,7 @@ export default function App() {
                           </div>
                           <button
                             type="button"
-                            disabled={(me?.cash || 0) < Math.round(aucTile.price * 0.8)}
+                            disabled={((me?.cash || 0) + (room.bankerSecret?.stash || 0)) < Math.round(aucTile.price * 0.8)}
                             onClick={() => emitAction('buy_tile', { tileId: aucTile.id, isAuction: true })}
                             className="px-3 py-1.5 rounded-lg bg-[#D4A359] hover:bg-[#B8873D] disabled:opacity-40 text-white text-xs font-extrabold shrink-0"
                           >
@@ -942,10 +953,17 @@ export default function App() {
                 'banker_embezzle',
                 { mode },
                 mode === 'small'
-                  ? 'Kasadan gizlice +50M sızdırıldı!'
+                  ? 'Gizli kasana +50M sızdırıldı (kimse görmedi)!'
                   : mode === 'large'
-                  ? 'Büyük vurgun tamamlandı (+120M)!'
-                  : 'Diğer hesaplardan gizli komisyon tırtıklandı!'
+                  ? 'Gizli kasana +120M vurgun aktarıldı!'
+                  : 'Gizli komisyon dönem sonu kesilmek üzere ayarlandı!'
+              )
+            }
+            onLaunderStash={(amount) =>
+              emitAction(
+                'banker_launder_stash',
+                { amount },
+                'Gizli kasadan açık hesabına aktarıldı!'
               )
             }
             onCookBooks={() =>

@@ -190,6 +190,7 @@ export interface EndGameAward {
 
 export interface BankerSecretState {
   suspicion: number; // 0..100
+  stash: number; // Secret offshore cash only Banker sees (prevents public cash-jump giveaway!)
   lastEmbezzleTurn: number;
   recentLogs: EmbezzleRecord[];
   embezzledThisTurn: boolean;
@@ -270,7 +271,7 @@ export const ROLE_INFO: Record<
   },
 };
 
-export const AVATARS = ['🦊', '🦉', '🦁', '🐼', '🐺', '🦅', '🐯', '🐙'];
+export const AVATARS = ['🦊', '🦉', '🦁', '🐼', '🐺', '🦅', '🐯', '🐙', '🐸', '🦝'];
 
 export const PLAYER_COLORS = [
   '#5F8575',

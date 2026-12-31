@@ -98,8 +98,15 @@ describe('Karanlık Masa — Stability, Chaos & Full 50-Turn Simulation Tests', 
     room.tiles[1].owners = [{ playerId: p1.id, percentage: 100 }];
     room.tiles[3].owners = [{ playerId: p2.id, percentage: 100 }];
 
-    // Banker skims 15M from both p1 and p2 -> BOTH drop to -10M!
+    // Banker skims 15M (settled silently at round wrap) -> advance round on unowned tile 4 so BOTH p1 & p2 stay at 5M until wrap!
     expect(bankerEmbezzle(room, p0.id, 'skim').ok).toBe(true);
+    expect(rollDice(room, p0.id, [1, 3]).ok).toBe(true);
+    expect(endTurn(room, p0.id).ok).toBe(true);
+    expect(rollDice(room, p1.id, [1, 3]).ok).toBe(true);
+    expect(endTurn(room, p1.id).ok).toBe(true);
+    expect(rollDice(room, p2.id, [1, 3]).ok).toBe(true);
+    expect(endTurn(room, p2.id).ok).toBe(true); // Round wraps -> skim settles (-15M) on p1 & p2!
+
     expect(room.rescue?.playerId).toBe(p1.id);
 
     // p1 sells tile 1 to recover -> rescue immediately transfers to p2 (still -10M)!

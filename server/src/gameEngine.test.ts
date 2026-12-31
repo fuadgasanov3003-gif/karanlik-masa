@@ -4,9 +4,11 @@ import {
   auditBanker,
   bankerCookBooks,
   bankerEmbezzle,
+  bankerLaunderStash,
   bankerRefundVault,
   buildHouse,
   buyTile,
+  changeAvatar,
   checkRescueTimeout,
   createRoom,
   endTurn,
@@ -131,12 +133,22 @@ describe('Karanlık Masa — Symmetrical 11x11 (40-Tile) Game Engine', () => {
     expect(wp0.cash).toBe(cashBeforeWrap + 200);
   });
 
-  it('supports host custom district names, configurable turns (30/50/70), bots, reconnect, and human Banker priority', () => {
-    const { room, host } = createRoom('MODA', 's_host', 'Can');
+  it('supports host custom district names, configurable turns (0/30/50/70), unique avatars, bots, and human Banker priority', () => {
+    const { room, host } = createRoom('MODA', 's_host', 'Can', '🦊');
+    // Second player tries to pick the exact same avatar '🦊' -> auto-assigned a distinct free avatar!
+    const j2 = joinRoom(room, 's_guest', 'Ece', '🦊');
+    expect(j2.ok).toBe(true);
+    expect(j2.player!.avatar).not.toBe('🦊');
+
+    // Guest cannot switch to host's taken avatar '🦊', but CAN switch to an unused avatar '🐸'
+    expect(changeAvatar(room, j2.player!.id, '🦊').ok).toBe(false);
+    expect(changeAvatar(room, j2.player!.id, '🐸').ok).toBe(true);
+    expect(j2.player!.avatar).toBe('🐸');
+
     expect(addBot(room, host.id).ok).toBe(true);
-    expect(addBot(room, host.id).ok).toBe(true);
-    expect(updateGameSettings(room, host.id, { maxTurns: 70 }).ok).toBe(true);
-    expect(room.maxTurns).toBe(70);
+    // Test unlimited mode (maxTurns = 0)
+    expect(updateGameSettings(room, host.id, { maxTurns: 0 }).ok).toBe(true);
+    expect(room.maxTurns).toBe(0);
 
     expect(updateDistrictNames(room, host.id, { 1: 'Bizim Kahve' }).ok).toBe(true);
     expect(room.tiles[1].name).toBe('Bizim Kahve');
@@ -269,45 +281,54 @@ describe('Karanlık Masa — Symmetrical 11x11 (40-Tile) Game Engine', () => {
     expect(anonymousNews?.text).not.toContain(p1.name);
   });
 
-  it('supports upgraded Banker operations (small/large/skim, trace-aging cook books, vault refund) & audit raid', () => {
+  it('hides Banker steals in secret offshore stash, delays salary drop until round wrap, and seizes stash on audit', () => {
     const { room, p0, p1, p2, p3 } = setupFourPlayerGame();
     expect(p0.role).toBe('banker');
 
+    // Large heist (+120M) goes to SECRET STASH (public cash stays 800M — zero instant giveaway!)
     expect(bankerEmbezzle(room, p0.id, 'large').ok).toBe(true);
-    expect(p0.cash).toBe(920);
+    expect(p0.cash).toBe(800);
+    expect(room.bankerStash).toBe(120);
     expect(room.vaultDeficit).toBe(120);
-    expect(room.currentSalary).toBe(180);
+    // Salary does NOT drop immediately on the exact millisecond of click
+    expect(room.currentSalary).toBe(200);
     expect(getSalaryForDeficit(250)).toBe(140);
 
+    // Banker launders 50M to visible cash
+    expect(bankerLaunderStash(room, p0.id, 50).ok).toBe(true);
+    expect(p0.cash).toBe(850);
+    expect(room.bankerStash).toBe(70);
+
+    // Cook books (-35M, ages trace) & Refund vault (-60M)
     const traceTurnBefore = room.embezzleLogs[0].turn;
     expect(bankerCookBooks(room, p0.id).ok).toBe(true);
-    expect(p0.cash).toBe(885);
     expect(room.embezzleLogs[0].turn).toBe(traceTurnBefore - 1);
 
     expect(bankerRefundVault(room, p0.id).ok).toBe(true);
-    expect(p0.cash).toBe(825);
     expect(room.vaultDeficit).toBe(60);
 
-    expect(rollDice(room, p0.id, 4).ok).toBe(true);
+    expect(rollDice(room, p0.id, [1, 3]).ok).toBe(true);
     expect(endTurn(room, p0.id).ok).toBe(true);
 
+    // p1 audits corrupt Banker p0 -> 240M penalty seized from stash first, then visible cash!
     const p1Before = p1.cash;
     const p2Before = p2.cash;
     const p3Before = p3.cash;
+    const p0TotalBeforeAudit = p0.cash + room.bankerStash;
     expect(auditBanker(room, p1.id).ok).toBe(true);
     expect(room.lastAuditResult?.caught).toBe(true);
     expect(room.lastAuditResult?.penaltyPaid).toBe(240);
-    expect(p0.cash).toBe(825 - 240);
+    expect(room.bankerStash).toBe(0);
+    expect(p0.cash).toBe(p0TotalBeforeAudit - 240);
     expect(p1.cash).toBe(p1Before + 80);
     expect(p2.cash).toBe(p2Before + 80);
     expect(p3.cash).toBe(p3Before + 80);
     expect(p1.role).toBe('banker');
 
-    const p0BeforeSkim = p0.cash;
-    const p1BeforeSkim = p1.cash;
+    // New Banker p1 queues 'skim' (+45M into p1's secret stash, fee applied silently on round wrap!)
     expect(bankerEmbezzle(room, p1.id, 'skim').ok).toBe(true);
-    expect(p1.cash).toBe(p1BeforeSkim + 45);
-    expect(p0.cash).toBe(p0BeforeSkim - 15);
+    expect(room.bankerStash).toBe(45);
+    expect(room.pendingSkimCount).toBe(1);
   });
 
   it('enforces Whisper Secret Pacts: Audit Truce blocks auditing, Rent Waiver waives rent once, and Bots reply', () => {

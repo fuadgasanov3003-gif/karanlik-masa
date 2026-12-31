@@ -23,6 +23,7 @@ interface BankerDrawerProps {
   activeTruces: SecretPact[];
   onClose: () => void;
   onEmbezzle: (mode: 'small' | 'large' | 'skim') => void;
+  onLaunderStash: (amount: number) => void;
   onCookBooks: () => void;
   onRefundVault: () => void;
 }
@@ -38,6 +39,7 @@ export const BankerDrawer: React.FC<BankerDrawerProps> = ({
   activeTruces,
   onClose,
   onEmbezzle,
+  onLaunderStash,
   onCookBooks,
   onRefundVault,
 }) => {
@@ -47,6 +49,7 @@ export const BankerDrawer: React.FC<BankerDrawerProps> = ({
   const recentTotal = secret.recentLogs.reduce((a, b) => a + b.amount, 0);
   const activeOtherCount = players.filter((p) => !p.bankrupt).length - 1;
   const skimTotal = Math.max(0, activeOtherCount * 15);
+  const totalPower = myCash + secret.stash;
 
   const kindLabels = {
     small: 'Küçük Sızdırma',
@@ -80,6 +83,38 @@ export const BankerDrawer: React.FC<BankerDrawerProps> = ({
         </div>
 
         <div className="p-4 space-y-3 overflow-y-auto">
+          {/* Secret Offshore Stash Card — prevents public cash-jump giveaway! */}
+          <div className="p-3 rounded-xl bg-[#2C3531] text-white space-y-2">
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-[#C8D0CC]">
+                  🔒 Gizli Kasa (Diğerleri Göremez!)
+                </div>
+                <div className="text-xl font-extrabold text-[#D4A359]">
+                  +{secret.stash}M
+                </div>
+              </div>
+              <div className="text-right">
+                <div className="text-[10px] text-[#C8D0CC]">Toplam Harcama Gücün</div>
+                <div className="text-sm font-extrabold text-white">
+                  {totalPower}M <span className="text-[10px] font-normal opacity-80">({myCash}M açık)</span>
+                </div>
+              </div>
+            </div>
+            <p className="text-[10.5px] text-[#D7DFDB] leading-snug">
+              Arakladığın para açık bakiyende zıplamaz, buraya gizlenir! Arsa/ev alırken buradan otomatik kullanılır. Maaş düşüşü ise anında değil, <strong>tur sonunda</strong> raporlanır.
+            </p>
+            {secret.stash > 0 && (
+              <button
+                type="button"
+                onClick={() => onLaunderStash(50)}
+                className="w-full py-1.5 rounded-lg bg-[#D4A359] hover:bg-[#B8873D] text-[#2C3531] text-[11px] font-extrabold"
+              >
+                💧 Açık Hesaba Aktar (+{Math.min(50, secret.stash)}M Akla)
+              </button>
+            )}
+          </div>
+
           {/* Suspicion & Vault Status */}
           <div className="p-3 rounded-xl bg-[#FAF7F2] border border-[#E8E1D5] space-y-2">
             <div className="flex items-center justify-between text-xs font-bold">
@@ -251,7 +286,7 @@ export const BankerDrawer: React.FC<BankerDrawerProps> = ({
 
             <button
               type="button"
-              disabled={myCash < 35 || secret.cookedThisTurn}
+              disabled={totalPower < 35 || secret.cookedThisTurn}
               onClick={onCookBooks}
               className="w-full py-2.5 px-3 rounded-xl bg-[#5F8575] hover:bg-[#4B6B5E] disabled:opacity-45 text-white text-xs font-extrabold flex items-center justify-center gap-1.5"
             >
@@ -261,7 +296,7 @@ export const BankerDrawer: React.FC<BankerDrawerProps> = ({
 
             <button
               type="button"
-              disabled={myCash < 60 || vaultDeficit <= 0}
+              disabled={totalPower < 60 || vaultDeficit <= 0}
               onClick={onRefundVault}
               className="w-full py-2.5 px-3 rounded-xl bg-[#2C3531] hover:bg-[#1E2522] disabled:opacity-45 text-white text-xs font-extrabold flex items-center justify-center gap-1.5"
             >

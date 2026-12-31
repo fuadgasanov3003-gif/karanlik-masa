@@ -11,9 +11,11 @@ import {
   auditBanker,
   bankerCookBooks,
   bankerEmbezzle,
+  bankerLaunderStash,
   bankerRefundVault,
   buildHouse,
   buyTile,
+  changeAvatar,
   declareBankruptcy,
   endTurn,
   genId,
@@ -277,6 +279,10 @@ io.on('connection', (socket) => {
     withRoom((room, pid) => updateGameSettings(room, pid, payload || {}), ack);
   });
 
+  socket.on('change_avatar', (payload: { avatar?: string } | undefined, ack) => {
+    withRoom((room, pid) => changeAvatar(room, pid, String(payload?.avatar || '')), ack);
+  });
+
   socket.on('start_game', (ack) => {
     withRoom((room, pid) => startGame(room, pid), ack);
   });
@@ -374,6 +380,10 @@ io.on('connection', (socket) => {
 
   socket.on('banker_refund_vault', (ack) => {
     withRoom((room, pid) => bankerRefundVault(room, pid), ack);
+  });
+
+  socket.on('banker_launder_stash', (payload: { amount?: number } | undefined, ack) => {
+    withRoom((room, pid) => bankerLaunderStash(room, pid, Number(payload?.amount) || 50), ack);
   });
 
   socket.on('audit_banker', (ack) => {

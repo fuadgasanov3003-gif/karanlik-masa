@@ -21,7 +21,10 @@ export const GameOverScreen: React.FC<GameOverScreenProps> = ({
             <Trophy className="w-8 h-8" />
           </div>
           <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#5F8575]">
-            Oyun Tamamlandı • Tur {Math.min(room.turnNumber, room.maxTurns)}/{room.maxTurns}
+            Oyun Tamamlandı •{' '}
+            {room.maxTurns === 0
+              ? `Tur ${room.turnNumber} (Sınırsız)`
+              : `Tur ${Math.min(room.turnNumber, room.maxTurns)}/${room.maxTurns}`}
           </span>
           <h1 className="text-2xl font-extrabold text-[#2C3531]">
             {winner ? `${winner.avatar} ${winner.playerName} Kazandı!` : 'Oyun Bitti'}

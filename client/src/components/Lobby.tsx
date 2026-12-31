@@ -28,6 +28,7 @@ interface LobbyProps {
   onJoinRoom: (roomCode: string, name: string, avatar: string) => void;
   onAddBot: () => void;
   onRemoveBot: (botId: string) => void;
+  onChangeAvatar: (avatar: string) => void;
   onUpdateDistricts: (names: Record<number, string>) => void;
   onUpdateSettings: (maxTurns: number) => void;
   onStartGame: () => void;
@@ -46,6 +47,7 @@ export const Lobby: React.FC<LobbyProps> = ({
   onJoinRoom,
   onAddBot,
   onRemoveBot,
+  onChangeAvatar,
   onUpdateDistricts,
   onUpdateSettings,
   onStartGame,
@@ -153,7 +155,7 @@ export const Lobby: React.FC<LobbyProps> = ({
               <label className="block text-xs font-semibold text-[#5E6A64] mb-1.5">
                 Avatarını Seç
               </label>
-              <div className="grid grid-cols-8 gap-1.5">
+              <div className="grid grid-cols-5 gap-1.5">
                 {AVATARS.map((av) => (
                   <button
                     key={av}
@@ -384,6 +386,54 @@ export const Lobby: React.FC<LobbyProps> = ({
         </div>
       </div>
 
+      {/* My Unique Avatar Picker inside Lobby (prevents duplicate faces!) */}
+      <div className="bg-white rounded-2xl p-3.5 shadow-sm border border-[#E8E1D5] space-y-2">
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-bold text-[#2C3531]">
+            Avatarın (Her Oyuncu Farklı Yüz Alır)
+          </span>
+          <span className="text-[10px] font-semibold text-[#6B7671]">
+            Dolu olanlar kilitli
+          </span>
+        </div>
+        <div className="grid grid-cols-5 gap-1.5">
+          {AVATARS.map((av) => {
+            const owner = room.players.find((p) => p.avatar === av);
+            const isMine = owner?.id === room.myPlayerId;
+            const takenByOther = Boolean(owner && !isMine);
+            return (
+              <button
+                key={av}
+                type="button"
+                disabled={takenByOther}
+                onClick={() => onChangeAvatar(av)}
+                title={
+                  takenByOther
+                    ? `${owner?.name} seçti`
+                    : isMine
+                    ? 'Senin avatarın'
+                    : 'Bu avatarı seç'
+                }
+                className={`h-9 rounded-xl flex items-center justify-center text-lg relative transition-all ${
+                  isMine
+                    ? 'bg-[#5F8575] ring-2 ring-[#5F8575]/40 scale-105'
+                    : takenByOther
+                    ? 'bg-[#F2EDE4] opacity-40 cursor-not-allowed grayscale'
+                    : 'bg-[#FAF7F2] hover:bg-[#EFE9DF]'
+                }`}
+              >
+                {av}
+                {takenByOther && (
+                  <span className="absolute -bottom-0.5 right-0.5 text-[7px] font-extrabold bg-[#2C3531] text-white px-1 rounded">
+                    Dolu
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {/* Host Settings: Turn Length & District Customization */}
       {isHost && (
         <div className="bg-white rounded-2xl p-4 shadow-sm border border-[#E8E1D5] space-y-3.5">
@@ -391,17 +441,18 @@ export const Lobby: React.FC<LobbyProps> = ({
             <div className="text-xs font-bold text-[#2C3531] mb-1.5">
               Oyun Uzunluğu (11×11 • 40 Karelik Geniş Harita)
             </div>
-            <div className="grid grid-cols-3 gap-1.5">
+            <div className="grid grid-cols-2 gap-1.5">
               {[
                 { turns: 30, label: '30 Tur (Hızlı)' },
                 { turns: 50, label: '50 Tur (İdeal)' },
                 { turns: 70, label: '70 Tur (Uzun)' },
+                { turns: 0, label: '∞ Sınırsız (Son Kişi)' },
               ].map((opt) => (
                 <button
                   key={opt.turns}
                   type="button"
                   onClick={() => onUpdateSettings(opt.turns)}
-                  className={`py-2 px-1.5 rounded-xl text-[11px] font-bold border transition-colors ${
+                  className={`py-2 px-2 rounded-xl text-[11px] font-bold border transition-colors ${
                     room.maxTurns === opt.turns
                       ? 'bg-[#5F8575] text-white border-[#5F8575]'
                       : 'bg-[#FAF7F2] text-[#5E6A64] border-[#E3DACB]'
@@ -446,6 +497,8 @@ export const Lobby: React.FC<LobbyProps> = ({
             <Play className="w-4 h-4 fill-current" />
             {room.players.length < 2
               ? 'En az 2 oyuncu veya 1 bot ekle'
+              : room.maxTurns === 0
+              ? 'Oyunu Başlat (∞ Sınırsız)'
               : `Oyunu Başlat (${room.maxTurns} Tur)`}
           </button>
         ) : (
