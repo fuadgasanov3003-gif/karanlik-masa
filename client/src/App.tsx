@@ -49,12 +49,13 @@ import { FloatingReactions } from './components/FloatingReactions';
 
 type NavTab = 'map' | 'trade' | 'properties' | 'chat' | 'menu';
 type SideTab = Exclude<NavTab, 'map'>;
+type DesktopRightTab = 'chat' | 'trade' | 'menu';
 
 export default function App() {
   const [connected, setConnected] = useState(false);
   const [room, setRoom] = useState<RoomPublicState | null>(null);
   const [activeTab, setActiveTab] = useState<NavTab>('map');
-  const [desktopSideTab, setDesktopSideTab] = useState<SideTab>('chat');
+  const [desktopRightTab, setDesktopRightTab] = useState<DesktopRightTab>('chat');
   const [tradeInitSection, setTradeInitSection] = useState<'offers' | 'partner' | 'secret' | 'loan'>('offers');
   const [chatInitMode, setChatInitMode] = useState<'public' | 'whisper'>('public');
   const [selectedTileId, setSelectedTileId] = useState<number | null>(null);
@@ -416,7 +417,9 @@ export default function App() {
 
   const openSideSection = (tab: SideTab) => {
     setActiveTab(tab);
-    setDesktopSideTab(tab);
+    if (tab === 'chat' || tab === 'trade' || tab === 'menu') {
+      setDesktopRightTab(tab);
+    }
   };
 
   const turnControlsCard = (
@@ -744,10 +747,242 @@ export default function App() {
     );
   };
 
+  // Compact horizontal "Oyuncu Önü" dock placed directly below the centered 11x11 board on Desktop
+  const desktopPlayerDock = (
+    <div className="w-full max-w-[760px] bg-white rounded-2xl px-3.5 py-2.5 border border-[#E8E1D5] shadow-sm space-y-2 shrink-0">
+      {/* Unowned Property / Auction Quick Opportunity Banner */}
+      {isMyTurn && room.turnPhase === 'post_roll' && (() => {
+        const standingTile = room.tiles[currentPlayer.position];
+        const canBuyStanding =
+          standingTile &&
+          (standingTile.type === 'district' || standingTile.type === 'transit') &&
+          standingTile.owners.length === 0 &&
+          standingTile.price !== undefined;
+        const aucTile =
+          room.bankAuctionTileId !== null
+            ? room.tiles[room.bankAuctionTileId]
+            : null;
+        const canBuyAuction =
+          aucTile && aucTile.owners.length === 0 && aucTile.price !== undefined;
+
+        if (!canBuyStanding && !canBuyAuction) return null;
+
+        return (
+          <div className="px-3 py-1.5 rounded-xl bg-[#EBF2EE] border border-[#C8DED2] flex flex-wrap items-center justify-between gap-2">
+            {canBuyStanding && standingTile && standingTile.price && (
+              <div className="flex items-center justify-between gap-2 flex-1 min-w-[240px]">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-[11px] font-bold text-[#4B6B5E] shrink-0">
+                    🏷️ Sahipsiz Mülk:
+                  </span>
+                  <span className="text-xs font-extrabold text-[#2C3531] truncate">
+                    {standingTile.name} ({standingTile.price}M)
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    disabled={((me?.cash || 0) + (room.bankerSecret?.stash || 0)) < standingTile.price}
+                    onClick={() => emitAction('buy_tile', { tileId: standingTile.id, isAuction: false })}
+                    className="px-3 py-1 rounded-lg bg-[#5F8575] hover:bg-[#4B6B5E] disabled:opacity-40 text-white text-xs font-extrabold"
+                  >
+                    Satın Al
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedTileId(standingTile.id)}
+                    className="px-2.5 py-1 rounded-lg bg-white text-[#8A6120] border border-[#EEDAB8] text-xs font-bold"
+                  >
+                    Ortaklık
+                  </button>
+                </div>
+              </div>
+            )}
+            {canBuyAuction && aucTile && aucTile.price && (
+              <div className="flex items-center justify-between gap-2 flex-1 min-w-[220px]">
+                <span className="text-xs font-extrabold text-[#8A6120] truncate">
+                  🏛️ İhale (%20 İnd.): {aucTile.name} ({Math.round(aucTile.price * 0.8)}M)
+                </span>
+                <button
+                  type="button"
+                  disabled={((me?.cash || 0) + (room.bankerSecret?.stash || 0)) < Math.round(aucTile.price * 0.8)}
+                  onClick={() => emitAction('buy_tile', { tileId: aucTile.id, isAuction: true })}
+                  className="px-3 py-1 rounded-lg bg-[#D4A359] hover:bg-[#B8873D] disabled:opacity-40 text-white text-xs font-extrabold shrink-0"
+                >
+                  İhaleden Al
+                </button>
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
+      {/* Main Single-Row Tabletop Cockpit: Balance/Role | Primary Turn CTA | Quick Strategy & Reactions */}
+      <div className="flex items-center gap-3">
+        {/* Left: Balance & Role */}
+        <div className="shrink-0 min-w-[125px]">
+          <div className="flex items-baseline gap-1.5">
+            <span
+              className={`text-lg font-extrabold leading-none ${
+                (me?.cash ?? 0) < 0 ? 'text-[#D96B6B]' : 'text-[#2C3531]'
+              }`}
+            >
+              {me?.cash ?? 0}M
+            </span>
+            {isBanker && room.bankerSecret && room.bankerSecret.stash > 0 && (
+              <span
+                className="px-1.5 py-0.5 rounded-md bg-[#2C3531] text-[#D4A359] text-[10px] font-extrabold"
+                title="Gizli Kasa (sadece sen görürsün)"
+              >
+                +{room.bankerSecret.stash}M 🔒
+              </span>
+            )}
+          </div>
+          {myRoleInfo && (
+            <div className="text-[11px] font-bold text-[#5E6A64] mt-0.5 flex items-center gap-1">
+              <span>{myRoleInfo.badge}</span>
+              <span className="truncate">{myRoleInfo.name}</span>
+            </div>
+          )}
+        </div>
+
+        {/* Center: Primary Turn Button (ZAR AT / KEFALET / TURU BİTİR) */}
+        <div className="flex-1 flex items-center gap-2 min-w-0">
+          {isMyTurn && room.turnPhase === 'waiting_roll' && (me?.jailTurns || 0) > 0 && (
+            <button
+              type="button"
+              onClick={() => emitAction('pay_bail')}
+              disabled={((me?.cash || 0) + (room.bankerSecret?.stash || 0)) < 250}
+              className="px-3 py-2.5 rounded-xl bg-[#D4A359] hover:bg-[#B8873D] disabled:opacity-40 text-white text-xs font-extrabold flex items-center justify-center gap-1 shrink-0"
+            >
+              <Unlock className="w-4 h-4" />
+              250M Kefalet
+            </button>
+          )}
+
+          {isMyTurn && room.turnPhase === 'waiting_roll' ? (
+            <button
+              type="button"
+              onClick={() => emitAction('roll_dice')}
+              className="flex-1 py-2.5 px-4 rounded-xl bg-[#5F8575] hover:bg-[#4B6B5E] active:scale-[0.99] text-white text-sm font-extrabold shadow-sm flex items-center justify-center gap-2 transition-all"
+            >
+              <Dices className="w-5 h-5" />
+              {(me?.jailTurns || 0) > 0
+                ? `ÇİFT ZARLA ÇIKMAYI DENE (${me?.jailTurns} TUR)`
+                : 'ZAR AT (2 ZAR)'}
+            </button>
+          ) : isMyTurn && room.turnPhase === 'post_roll' && room.doubleBonusRoll ? (
+            <button
+              type="button"
+              onClick={() => emitAction('roll_dice')}
+              className="flex-1 py-2.5 px-4 rounded-xl bg-[#D4A359] hover:bg-[#B8873D] active:scale-[0.99] text-white text-sm font-extrabold shadow-sm flex items-center justify-center gap-2 transition-all"
+            >
+              <Dices className="w-5 h-5" />
+              ÇİFT ATTIN! TEKRAR ZAR AT ({me?.consecutiveDoubles || 1}/3)
+            </button>
+          ) : isMyTurn && room.turnPhase === 'post_roll' ? (
+            <button
+              type="button"
+              onClick={() => emitAction('end_turn')}
+              className="flex-1 py-2.5 px-4 rounded-xl bg-[#2C3531] hover:bg-[#1E2522] active:scale-[0.99] text-white text-sm font-extrabold shadow-sm flex items-center justify-center gap-2 transition-all"
+            >
+              <CheckCircle2 className="w-5 h-5 text-[#D4A359]" />
+              TURU BİTİR
+            </button>
+          ) : (
+            <div className="flex-1 py-2 px-3 rounded-xl bg-[#FAF7F2] border border-[#E8E1D5] flex items-center justify-between gap-2 min-w-0">
+              <span className="text-xs font-bold text-[#6B7671] truncate">
+                {currentPlayer?.avatar} {currentPlayer?.name}{' '}
+                {!currentPlayer?.isBot && !currentPlayer?.connected
+                  ? '(Bağlantı koptu)'
+                  : 'oynuyor...'}
+              </span>
+              {me?.isHost &&
+                currentPlayer &&
+                !currentPlayer.isBot &&
+                !currentPlayer.connected && (
+                  <button
+                    type="button"
+                    onClick={() => emitAction('skip_disconnected_turn')}
+                    className="px-2.5 py-1 rounded-lg bg-[#D4A359] text-white text-[10px] font-extrabold shrink-0"
+                  >
+                    ⏭️ Sırayı Atla
+                  </button>
+                )}
+            </div>
+          )}
+        </div>
+
+        {/* Right: Quick Strategy + Compact Reactions */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setTradeInitSection('partner');
+              openSideSection('trade');
+            }}
+            className="px-2.5 py-2 rounded-xl bg-[#FBF3E4] hover:bg-[#F5E6C8] text-[#8A6120] border border-[#EEDAB8] text-[11px] font-extrabold flex items-center gap-1"
+            title="Ortaklık Teklif Et"
+          >
+            <Handshake className="w-3.5 h-3.5" />
+            <span className="hidden xl:inline">Ortaklık</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setChatInitMode('whisper');
+              openSideSection('chat');
+            }}
+            className="px-2.5 py-2 rounded-xl bg-[#FAF7F2] hover:bg-[#EFE9DF] text-[#2C3531] border border-[#E3DACB] text-[11px] font-extrabold flex items-center gap-1"
+            title="Gizli Fısılda"
+          >
+            <Lock className="w-3.5 h-3.5 text-[#5F8575]" />
+            <span className="hidden xl:inline">Fısılda</span>
+          </button>
+          <button
+            type="button"
+            disabled={!isMyTurn || isBanker || Boolean(room.rescue)}
+            onClick={() => emitAction('audit_banker')}
+            className="px-2.5 py-2 rounded-xl bg-[#FCECEC] hover:bg-[#F8DADA] disabled:opacity-40 text-[#BD4F4F] border border-[#F2CACA] text-[11px] font-extrabold flex items-center gap-1"
+            title={
+              isBanker
+                ? 'Bankacı kendini denetleyemez'
+                : !isMyTurn
+                ? 'Sadece kendi sıranda denetleyebilirsin'
+                : 'Bankacı son 3 turda para çaldıysa yakala!'
+            }
+          >
+            <ShieldAlert className="w-3.5 h-3.5" />
+            <span>Denetle</span>
+          </button>
+          <div className="hidden xl:flex items-center gap-0.5 pl-1 border-l border-[#EAE2D6]">
+            {(
+              [
+                ['clap', '👏'],
+                ['tomato', '🍅'],
+                ['money', '💸'],
+                ['spy', '🕵️'],
+              ] as [ReactionType, string][]
+            ).map(([type, emoji]) => (
+              <button
+                key={type}
+                type="button"
+                onClick={() => handleSendReaction(type)}
+                className="w-7 h-7 rounded-lg bg-[#FAF7F2] hover:bg-[#EFE9DF] border border-[#E8E1D5] text-sm flex items-center justify-center active:scale-90 transition-transform"
+              >
+                {emoji}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
   return (
     <div className="min-h-screen bg-[#EFEAE0] flex justify-center">
-      {/* Mobile-First Frame (<1024px) that expands into a Wide 2-Column Tabletop Layout on Desktop (>=1024px) */}
-      <div className="w-full max-w-lg lg:max-w-[1440px] min-h-screen lg:h-screen lg:overflow-hidden bg-[#FAF7F2] flex flex-col shadow-xl border-x border-[#E5DDD0] relative">
+      {/* Mobile-First Frame (<1024px) that expands into a Centered 3-Column Tabletop on Desktop (>=1024px) */}
+      <div className="w-full max-w-lg lg:max-w-[1600px] min-h-screen lg:h-screen lg:overflow-hidden bg-[#FAF7F2] flex flex-col shadow-xl border-x border-[#E5DDD0] relative">
         {/* DISCONNECTED BANNER */}
         {!connected && (
           <div className="bg-[#D96B6B] text-white text-[11px] font-bold py-1.5 px-3 sticky top-0 z-40 flex items-center justify-between gap-2 shrink-0">
@@ -765,14 +1000,14 @@ export default function App() {
           </div>
         )}
 
-        {/* TOP BAR: Room Code + Sound + Player Summary Strip */}
-        <header className="bg-white border-b border-[#E8E1D5] px-3 lg:px-5 pt-2.5 pb-2 lg:py-2 space-y-2 lg:space-y-0 lg:flex lg:items-center lg:justify-between lg:gap-4 sticky top-0 z-30 shrink-0">
+        {/* TOP BAR: Compact Mobile Header + Slim Desktop Header */}
+        <header className="bg-white border-b border-[#E8E1D5] px-3 lg:px-5 pt-2.5 pb-2 lg:py-1.5 space-y-2 lg:space-y-0 lg:flex lg:items-center lg:justify-between lg:gap-4 sticky top-0 z-30 shrink-0">
           <div className="flex items-center justify-between lg:justify-start lg:gap-3 shrink-0">
             <div className="flex items-center gap-2">
-              <span className="text-xs lg:text-base font-extrabold text-[#2C3531] tracking-tight">
+              <span className="text-xs lg:text-sm font-extrabold text-[#2C3531] tracking-tight">
                 Karanlık Masa
               </span>
-              <span className="px-2 py-0.5 rounded-full bg-[#FAF7F2] border border-[#E3DACB] text-[10px] lg:text-xs font-extrabold text-[#5F8575]">
+              <span className="px-2 py-0.5 rounded-full bg-[#FAF7F2] border border-[#E3DACB] text-[10px] lg:text-[11px] font-extrabold text-[#5F8575]">
                 #{room.roomCode}
               </span>
             </div>
@@ -807,14 +1042,14 @@ export default function App() {
             </div>
           </div>
 
-          {/* Horizontal Player Summary Strip */}
-          <div className="flex gap-1.5 lg:gap-2 overflow-x-auto pb-0.5 lg:pb-0 lg:flex-1 lg:justify-center">
+          {/* Mobile-only Horizontal Player Summary Strip (Desktop displays players in Left Panel!) */}
+          <div className="flex lg:hidden gap-1.5 overflow-x-auto pb-0.5">
             {room.players.map((p, idx) => {
               const active = idx === room.currentTurnIndex;
               return (
                 <div
                   key={p.id}
-                  className={`flex items-center gap-1.5 lg:gap-2 px-2 lg:px-3 py-1 lg:py-1.5 rounded-xl border shrink-0 transition-all ${
+                  className={`flex items-center gap-1.5 px-2 py-1 rounded-xl border shrink-0 transition-all ${
                     p.bankrupt
                       ? 'bg-[#F5F2EC] border-[#E5DDD0] opacity-50 line-through'
                       : active
@@ -823,19 +1058,19 @@ export default function App() {
                   }`}
                 >
                   <span
-                    className="w-6 h-6 lg:w-7 lg:h-7 rounded-full bg-white flex items-center justify-center text-xs lg:text-sm border-2 shrink-0"
+                    className="w-6 h-6 rounded-full bg-white flex items-center justify-center text-xs border-2 shrink-0"
                     style={{ borderColor: p.color }}
                   >
                     {p.avatar}
                   </span>
                   <div className="leading-tight">
-                    <div className="text-[10px] lg:text-xs font-extrabold text-[#2C3531] max-w-[66px] lg:max-w-[110px] truncate flex items-center gap-0.5">
+                    <div className="text-[10px] font-extrabold text-[#2C3531] max-w-[66px] truncate flex items-center gap-0.5">
                       {p.name.replace(' (Bot)', '')}
                       {p.role === 'banker' && <span title="Bankacı">🏦</span>}
                       {p.jailTurns > 0 && <span title="Hapiste">⛓️</span>}
                     </div>
                     <div
-                      className={`text-[10px] lg:text-xs font-bold ${
+                      className={`text-[10px] font-bold ${
                         p.cash < 0 ? 'text-[#D96B6B]' : 'text-[#5F8575]'
                       }`}
                     >
@@ -845,6 +1080,29 @@ export default function App() {
                 </div>
               );
             })}
+          </div>
+
+          {/* Desktop-only Subtle Center Status Strip */}
+          <div className="hidden lg:flex items-center gap-2 text-xs font-bold text-[#5E6A64]">
+            <span className="px-2.5 py-1 rounded-full bg-[#FAF7F2] border border-[#E8E1D5] text-[#2C3531]">
+              {room.maxTurns === 0
+                ? `Tur ${room.turnNumber} (∞)`
+                : `Tur ${room.turnNumber}/${room.maxTurns}`}
+            </span>
+            <span
+              className={`px-2.5 py-1 rounded-full ${
+                room.currentSalary < 200
+                  ? 'bg-[#FCECEC] text-[#D96B6B]'
+                  : 'bg-[#EBF2EE] text-[#5F8575]'
+              }`}
+            >
+              Başlangıç Maaşı: {room.currentSalary}M
+            </span>
+            {currentPlayer && (
+              <span className="px-2.5 py-1 rounded-full bg-[#FBF3E4] border border-[#EEDAB8] text-[#8A6120]">
+                Sıra: {currentPlayer.avatar} {currentPlayer.name}
+              </span>
+            )}
           </div>
 
           {/* Desktop-only right buttons */}
@@ -865,7 +1123,7 @@ export default function App() {
             <button
               type="button"
               onClick={handleToggleMute}
-              className="p-2 rounded-full bg-[#FAF7F2] hover:bg-[#EFE9DF] border border-[#E3DACB] text-[#5E6A64]"
+              className="p-1.5 rounded-full bg-[#FAF7F2] hover:bg-[#EFE9DF] border border-[#E3DACB] text-[#5E6A64]"
               aria-label="Sesi aç/kapat"
             >
               {muted ? (
@@ -877,9 +1135,9 @@ export default function App() {
           </div>
         </header>
 
-        {/* MAIN CONTENT AREA: Mobile 5-Tab Flow (<1024px) + Desktop 2-Column Tabletop (>=1024px) */}
-        <main className="flex-1 min-h-0 px-1.5 sm:px-3 pt-2 pb-20 lg:p-4 lg:pb-4 overflow-y-auto lg:overflow-hidden lg:grid lg:grid-cols-[minmax(0,1fr)_400px] xl:grid-cols-[minmax(0,1fr)_440px] lg:gap-4">
-          {/* MOBILE VIEW (< 1024px) — 100% unchanged flow */}
+        {/* MAIN CONTENT AREA: Mobile 5-Tab Flow (<1024px) + Desktop 3-Column Centered Tabletop (>=1024px) */}
+        <main className="flex-1 min-h-0 px-1.5 sm:px-3 pt-2 pb-20 lg:p-3 lg:pb-3 overflow-y-auto lg:overflow-hidden lg:grid lg:grid-cols-[245px_minmax(0,1fr)_315px] xl:grid-cols-[275px_minmax(0,1fr)_355px] lg:gap-3.5">
+          {/* MOBILE VIEW (< 1024px) — 100% untouched vertical flow */}
           <div className="lg:hidden space-y-2.5">
             {activeTab === 'map' && (
               <>
@@ -898,89 +1156,157 @@ export default function App() {
             {activeTab !== 'map' && renderSidePanelContent(activeTab)}
           </div>
 
-          {/* DESKTOP LEFT COLUMN (>= 1024px): Always-Visible Big Square 11x11 Board */}
-          <div className="hidden lg:flex items-center justify-center min-h-0 h-full overflow-hidden">
-            <BoardGrid
-              room={room}
-              displayPositions={displayPositions}
-              diceAnimating={diceAnimating}
-              onSelectTile={(tile) => setSelectedTileId(tile.id)}
-              onBuyTile={(tileId, isAuction) =>
-                emitAction('buy_tile', { tileId, isAuction })
-              }
-            />
-          </div>
-
-          {/* DESKTOP RIGHT COLUMN (>= 1024px): Pinned Controls + Scrollable Side Tabs */}
-          <div className="hidden lg:flex flex-col gap-3 min-h-0 h-full">
-            {turnControlsCard}
-
-            <div className="flex-1 min-h-0 flex flex-col bg-[#FAF7F2] rounded-2xl border border-[#E5DDD0] overflow-hidden">
-              {/* Desktop 4-Tab Bar */}
-              <div className="grid grid-cols-4 gap-1 bg-white p-1.5 border-b border-[#E8E1D5] shrink-0">
-                {(
-                  [
-                    {
-                      id: 'chat' as SideTab,
-                      label: 'Sohbet',
-                      icon: MessageCircle,
-                      badge: pendingPactCount,
-                    },
-                    {
-                      id: 'trade' as SideTab,
-                      label: 'Ticaret',
-                      icon: Handshake,
-                      badge: pendingIncomingCount,
-                    },
-                    {
-                      id: 'properties' as SideTab,
-                      label: 'Tapularım',
-                      icon: Building2,
-                      badge: 0,
-                    },
-                    {
-                      id: 'menu' as SideTab,
-                      label: 'Menü',
-                      icon: Menu,
-                      badge: 0,
-                    },
-                  ] as const
-                ).map((tab) => {
-                  const Icon = tab.icon;
-                  const active = desktopSideTab === tab.id;
+          {/* DESKTOP LEFT PANEL (>= 1024px): Masadakiler (Players) + Tapularım */}
+          <aside className="hidden lg:flex flex-col gap-3 min-h-0 h-full">
+            {/* Players List Card */}
+            <div className="bg-white rounded-2xl p-3 border border-[#E8E1D5] shadow-xs space-y-2 shrink-0">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#6B7671]">
+                  Masadakiler ({room.players.length})
+                </span>
+                <span className="text-[10px] font-bold text-[#5F8575]">Canlı</span>
+              </div>
+              <div className="space-y-1.5 max-h-[250px] overflow-y-auto pr-0.5">
+                {room.players.map((p, idx) => {
+                  const active = idx === room.currentTurnIndex;
+                  const propCount = room.tiles.filter((t) =>
+                    t.owners.some((o) => o.playerId === p.id)
+                  ).length;
                   return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => {
-                        if (tab.id === 'chat') setChatInitMode('public');
-                        if (tab.id === 'trade') setTradeInitSection('offers');
-                        openSideSection(tab.id);
-                      }}
-                      className={`py-2 px-1 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1 relative transition-colors ${
-                        active
-                          ? 'bg-[#EBF2EE] text-[#5F8575]'
-                          : 'text-[#7A847F] hover:bg-[#FAF7F2]'
+                    <div
+                      key={p.id}
+                      className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border transition-all ${
+                        p.bankrupt
+                          ? 'bg-[#F5F2EC] border-[#E5DDD0] opacity-50 line-through'
+                          : active
+                          ? 'bg-[#EBF2EE] border-[#5F8575] shadow-xs'
+                          : 'bg-[#FAF7F2] border-[#ECE4D8]'
                       }`}
                     >
-                      <Icon className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate">{tab.label}</span>
-                      {tab.badge > 0 && (
-                        <span className="min-w-[16px] h-[16px] px-1 rounded-full bg-[#D96B6B] text-white text-[9px] font-extrabold flex items-center justify-center">
-                          {tab.badge}
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className="w-8 h-8 rounded-full bg-white flex items-center justify-center text-base border-2 shrink-0"
+                          style={{ borderColor: p.color }}
+                        >
+                          {p.avatar}
                         </span>
-                      )}
-                    </button>
+                        <div className="min-w-0 leading-tight">
+                          <div className="text-xs font-extrabold text-[#2C3531] truncate flex items-center gap-1">
+                            {p.name.replace(' (Bot)', '')}
+                            {p.id === room.myPlayerId && (
+                              <span className="text-[9px] px-1 py-0.2 rounded bg-[#FBF3E4] text-[#9E722C]">
+                                Sen
+                              </span>
+                            )}
+                            {p.role === 'banker' && <span title="Bankacı">🏦</span>}
+                            {p.jailTurns > 0 && <span title={`Hapiste (${p.jailTurns} tur)`}>⛓️</span>}
+                          </div>
+                          <div className="text-[10px] text-[#6B7671] font-semibold mt-0.5">
+                            {propCount} tapu{active ? ' • Sıra onda' : ''}
+                          </div>
+                        </div>
+                      </div>
+                      <div
+                        className={`text-xs font-extrabold shrink-0 ${
+                          p.cash < 0 ? 'text-[#D96B6B]' : 'text-[#5F8575]'
+                        }`}
+                      >
+                        {p.cash}M
+                      </div>
+                    </div>
                   );
                 })}
               </div>
+            </div>
 
-              {/* Scrollable Tab Body */}
-              <div className="flex-1 min-h-0 overflow-y-auto p-3">
-                {renderSidePanelContent(desktopSideTab)}
+            {/* Tapularım (Always Accessible on Left Rail!) */}
+            <div className="flex-1 min-h-0 flex flex-col bg-[#FAF7F2] rounded-2xl border border-[#E5DDD0] overflow-hidden">
+              <div className="px-3 py-2 bg-white border-b border-[#E8E1D5] flex items-center justify-between shrink-0">
+                <span className="text-xs font-extrabold text-[#2C3531] flex items-center gap-1.5">
+                  <Building2 className="w-3.5 h-3.5 text-[#5F8575]" />
+                  Tapularım & Hisselerim
+                </span>
+              </div>
+              <div className="flex-1 min-h-0 overflow-y-auto p-2.5">
+                {renderSidePanelContent('properties')}
               </div>
             </div>
-          </div>
+          </aside>
+
+          {/* DESKTOP CENTER COLUMN (>= 1024px): Clean Centered 11x11 Board + "Oyuncu Önü" Dock Directly Below */}
+          <section className="hidden lg:flex flex-col items-center justify-between gap-2.5 min-h-0 h-full overflow-hidden">
+            <div className="flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden">
+              <BoardGrid
+                room={room}
+                displayPositions={displayPositions}
+                diceAnimating={diceAnimating}
+                onSelectTile={(tile) => setSelectedTileId(tile.id)}
+                onBuyTile={(tileId, isAuction) =>
+                  emitAction('buy_tile', { tileId, isAuction })
+                }
+              />
+            </div>
+            {desktopPlayerDock}
+          </section>
+
+          {/* DESKTOP RIGHT PANEL (>= 1024px): Full-Height Live Sohbet/Fısılda, Ticaret & Menü */}
+          <aside className="hidden lg:flex flex-col min-h-0 h-full bg-[#FAF7F2] rounded-2xl border border-[#E5DDD0] overflow-hidden">
+            <div className="grid grid-cols-3 gap-1 bg-white p-1.5 border-b border-[#E8E1D5] shrink-0">
+              {(
+                [
+                  {
+                    id: 'chat' as DesktopRightTab,
+                    label: 'Sohbet',
+                    icon: MessageCircle,
+                    badge: pendingPactCount,
+                  },
+                  {
+                    id: 'trade' as DesktopRightTab,
+                    label: 'Ticaret',
+                    icon: Handshake,
+                    badge: pendingIncomingCount,
+                  },
+                  {
+                    id: 'menu' as DesktopRightTab,
+                    label: 'Menü',
+                    icon: Menu,
+                    badge: 0,
+                  },
+                ] as const
+              ).map((tab) => {
+                const Icon = tab.icon;
+                const active = desktopRightTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      if (tab.id === 'chat') setChatInitMode('public');
+                      if (tab.id === 'trade') setTradeInitSection('offers');
+                      openSideSection(tab.id);
+                    }}
+                    className={`py-2 px-1.5 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 relative transition-colors ${
+                      active
+                        ? 'bg-[#EBF2EE] text-[#5F8575]'
+                        : 'text-[#7A847F] hover:bg-[#FAF7F2]'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{tab.label}</span>
+                    {tab.badge > 0 && (
+                      <span className="min-w-[16px] h-[16px] px-1 rounded-full bg-[#D96B6B] text-white text-[9px] font-extrabold flex items-center justify-center">
+                        {tab.badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex-1 min-h-0 overflow-y-auto p-3">
+              {renderSidePanelContent(desktopRightTab)}
+            </div>
+          </aside>
         </main>
 
         {/* BOTTOM NAVIGATION: 5 TABS (Mobile-only, hidden on Desktop >= 1024px) */}

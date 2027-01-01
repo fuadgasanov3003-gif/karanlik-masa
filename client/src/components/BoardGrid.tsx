@@ -47,7 +47,7 @@ export const BoardGrid: React.FC<BoardGridProps> = ({
   }
 
   return (
-    <div className="w-full lg:w-auto lg:h-full lg:max-h-[calc(100vh-92px)] lg:aspect-square lg:mx-auto bg-[#EDE6DA] p-1 lg:p-2 rounded-2xl shadow-inner border border-[#E2D9C9]">
+    <div className="w-full lg:w-auto lg:h-full lg:max-h-full lg:max-w-full lg:aspect-square lg:mx-auto bg-[#EDE6DA] p-1 lg:p-1.5 rounded-2xl shadow-inner border border-[#E2D9C9]">
       <div className="grid grid-cols-11 gap-[2px] lg:gap-1 w-full board-grid-11">
         {/* 40 Symmetrical Perimeter Tiles (9 middle tiles per side + 4 corners) */}
         {room.tiles.map((tile) => {
