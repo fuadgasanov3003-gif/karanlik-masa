@@ -955,7 +955,7 @@ export default function App() {
             <ShieldAlert className="w-3.5 h-3.5" />
             <span>Denetle</span>
           </button>
-          <div className="hidden xl:flex items-center gap-0.5 pl-1 border-l border-[#EAE2D6]">
+          <div className="hidden 2xl:flex items-center gap-0.5 pl-1 border-l border-[#EAE2D6]">
             {(
               [
                 ['clap', '👏'],
@@ -1221,12 +1221,6 @@ export default function App() {
 
             {/* Tapularım (Always Accessible on Left Rail!) */}
             <div className="flex-1 min-h-0 flex flex-col bg-[#FAF7F2] rounded-2xl border border-[#E5DDD0] overflow-hidden">
-              <div className="px-3 py-2 bg-white border-b border-[#E8E1D5] flex items-center justify-between shrink-0">
-                <span className="text-xs font-extrabold text-[#2C3531] flex items-center gap-1.5">
-                  <Building2 className="w-3.5 h-3.5 text-[#5F8575]" />
-                  Tapularım & Hisselerim
-                </span>
-              </div>
               <div className="flex-1 min-h-0 overflow-y-auto p-2.5">
                 {renderSidePanelContent('properties')}
               </div>
