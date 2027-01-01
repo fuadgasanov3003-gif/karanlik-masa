@@ -56,12 +56,14 @@ function setupFourPlayerGame() {
 }
 
 describe('Karanlık Masa — Symmetrical 11x11 (40-Tile) Game Engine', () => {
-  it('has exact 11x11 symmetry: 9 middle tiles on every side + 4 corners = 40 unique perimeter cells', () => {
+  it('has exact 11x11 symmetry: 9 middle tiles on every side + 4 corners = 40 unique perimeter cells and zero cross-edge color groups', () => {
     expect(BOARD_SIZE).toBe(40);
     expect(JAIL_TILE_ID).toBe(10);
     expect(DEFAULT_BOARD_TEMPLATES.length).toBe(40);
-    expect(DEFAULT_BOARD_TEMPLATES.filter((t) => t.type === 'district').length).toBe(26);
+    expect(DEFAULT_BOARD_TEMPLATES.filter((t) => t.type === 'district').length).toBe(24);
     expect(DEFAULT_BOARD_TEMPLATES.filter((t) => t.type === 'transit').length).toBe(4);
+    expect(DEFAULT_BOARD_TEMPLATES.filter((t) => t.type === 'opportunity').length).toBe(4);
+    expect(DEFAULT_BOARD_TEMPLATES.filter((t) => t.type === 'crisis').length).toBe(4);
     expect(OPPORTUNITY_CARDS.length).toBeGreaterThanOrEqual(12);
     expect(CRISIS_CARDS.length).toBeGreaterThanOrEqual(12);
 
@@ -80,6 +82,23 @@ describe('Karanlık Masa — Symmetrical 11x11 (40-Tile) Game Engine', () => {
     expect(right).toBe(9);
     expect(bottom).toBe(9);
     expect(left).toBe(9);
+
+    // Every single color group (G1..G8) MUST lie strictly on ONE straight edge (same row OR same col)
+    const groups = new Map<number, { row: number; col: number }[]>();
+    for (const t of DEFAULT_BOARD_TEMPLATES) {
+      if (t.type === 'district' && t.colorGroup) {
+        const list = groups.get(t.colorGroup) || [];
+        list.push(getTileGridPosition(t.id));
+        groups.set(t.colorGroup, list);
+      }
+    }
+    expect(groups.size).toBe(8);
+    for (const [, positions] of groups) {
+      expect(positions.length).toBe(3);
+      const sameRow = positions.every((p) => p.row === positions[0].row);
+      const sameCol = positions.every((p) => p.col === positions[0].col);
+      expect(sameRow || sameCol).toBe(true);
+    }
   });
 
   it('rolls 2 fair 1-6 dice by default, grants bonus roll on doubles, and sends player to Jail on 3rd consecutive double', () => {
@@ -216,7 +235,8 @@ describe('Karanlık Masa — Symmetrical 11x11 (40-Tile) Game Engine', () => {
     expect(room.tiles[3].houses).toBe(1);
     expect(room.tiles[4].houses).toBe(1);
 
-    // 5. Solo monopoly + 4 houses + Hotel (level 5) test on Group 9 (tiles 38 Bağdat Cad. & 39 Sarıyer Yalı)
+    // 5. Solo monopoly + 4 houses + Hotel (level 5) test on Group 8 (tiles 36 Karaköy, 38 Bağdat Cad. & 39 Sarıyer Yalı)
+    room.tiles[36].owners = [{ playerId: p0.id, percentage: 100 }];
     room.tiles[38].owners = [{ playerId: p0.id, percentage: 100 }];
     expect(buildHouse(room, p0.id, 38).ok).toBe(false); // missing tile 39
     room.tiles[39].owners = [{ playerId: p0.id, percentage: 100 }];

@@ -58,7 +58,11 @@ describe('Karanlık Masa — Stability, Chaos & Full 50-Turn Simulation Tests', 
     startGame(room, host.id, true);
     const bot = room.players[1];
 
-    // Give Mert + Bot completed Group 9 (tiles 38 & 39) as 50/50 co-owners
+    // Give Mert + Bot completed Group 8 (tiles 36, 38 & 39) as 50/50 co-owners
+    room.tiles[36].owners = [
+      { playerId: host.id, percentage: 50 },
+      { playerId: bot.id, percentage: 50 },
+    ];
     room.tiles[38].owners = [
       { playerId: host.id, percentage: 50 },
       { playerId: bot.id, percentage: 50 },

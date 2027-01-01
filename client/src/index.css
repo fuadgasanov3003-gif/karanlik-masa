@@ -66,10 +66,22 @@
   animation: pawnBounce 0.22s ease-in-out;
 }
 
+/* Responsive 11x11 board sizing: compact on mobile, crisp full-viewport square on desktop */
+.board-grid-11 {
+  grid-template-rows: repeat(11, 35px);
+}
+
+@media (min-width: 1024px) {
+  .board-grid-11 {
+    grid-template-rows: repeat(11, minmax(0, 1fr));
+    height: 100%;
+  }
+}
+
 /* Custom thin scrollbars for compact mobile panels */
 ::-webkit-scrollbar {
-  width: 4px;
-  height: 4px;
+  width: 5px;
+  height: 5px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;

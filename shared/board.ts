@@ -17,15 +17,16 @@ export interface TileTemplate {
 
 /**
  * Symmetrical 40-tile board on an exact 11x11 CSS Grid:
- * - Top row (row 1, col 1..11):     0..10  (corners 0 & 10, 9 middle tiles)
- * - Right col (row 2..10, col 11): 11..19  (9 middle tiles)
- * - Bottom row (row 11, col 11..1):20..30  (corners 20 & 30, 9 middle tiles)
- * - Left col (row 10..2, col 1):   31..39  (9 middle tiles)
+ * - Top row (row 1, col 1..11):     0..10  (corners 0 & 10, 9 middle tiles: G1, G2, Transit, Fırsat, Kriz)
+ * - Right col (row 2..10, col 11): 11..19  (9 middle tiles: G3, G4, Transit, Fırsat, Kriz)
+ * - Bottom row (row 11, col 11..1):20..30  (corners 20 & 30, 9 middle tiles: G5, G6, Transit, Fırsat, Kriz)
+ * - Left col (row 10..2, col 1):   31..39  (9 middle tiles: G7, G8, Transit, Fırsat, Kriz)
  * Total = 9 + 9 + 9 + 9 + 4 corners = 40 tiles
- * (26 districts across 9 color groups, 4 transit at midpoints 5/15/25/35, 3 Fırsat, 3 Kriz, 4 corners)
+ * Every single color group (G1..G8, 3 districts each = 24 districts) sits strictly on ONE straight edge!
+ * (24 districts across 8 same-edge color groups, 4 transits at midpoints 5/15/25/35, 4 Fırsat, 4 Kriz, 4 corners)
  */
 export const DEFAULT_BOARD_TEMPLATES: TileTemplate[] = [
-  // Top row: 0..10
+  // Top row: 0..10 (G1 & G2 strictly on Top)
   { id: 0, name: 'Başlangıç', shortName: 'Başla', type: 'start' },
   {
     id: 1,
@@ -106,7 +107,7 @@ export const DEFAULT_BOARD_TEMPLATES: TileTemplate[] = [
   },
   { id: 10, name: 'Hapis', shortName: 'Hapis', type: 'jail' },
 
-  // Right column: 11..19
+  // Right column: 11..19 (G3 & G4 strictly on Right)
   {
     id: 11,
     name: 'Beşiktaş',
@@ -129,8 +130,9 @@ export const DEFAULT_BOARD_TEMPLATES: TileTemplate[] = [
     baseRent: 34,
     houseCost: 85,
   },
+  { id: 13, name: 'Fırsat', shortName: 'Fırsat', type: 'opportunity' },
   {
-    id: 13,
+    id: 14,
     name: 'Arnavutköy',
     shortName: 'Arnav.',
     type: 'district',
@@ -140,7 +142,6 @@ export const DEFAULT_BOARD_TEMPLATES: TileTemplate[] = [
     baseRent: 36,
     houseCost: 90,
   },
-  { id: 14, name: 'Fırsat', shortName: 'Fırsat', type: 'opportunity' },
   {
     id: 15,
     name: 'Vapur İskelesi',
@@ -161,8 +162,9 @@ export const DEFAULT_BOARD_TEMPLATES: TileTemplate[] = [
     baseRent: 38,
     houseCost: 95,
   },
+  { id: 17, name: 'Kriz', shortName: 'Kriz', type: 'crisis' },
   {
-    id: 17,
+    id: 18,
     name: 'Pera',
     shortName: 'Pera',
     type: 'district',
@@ -173,7 +175,7 @@ export const DEFAULT_BOARD_TEMPLATES: TileTemplate[] = [
     houseCost: 100,
   },
   {
-    id: 18,
+    id: 19,
     name: 'Cihangir',
     shortName: 'Cihan.',
     type: 'district',
@@ -183,8 +185,11 @@ export const DEFAULT_BOARD_TEMPLATES: TileTemplate[] = [
     baseRent: 44,
     houseCost: 105,
   },
+
+  // Bottom row: 20..30 (right-to-left; G5 & G6 strictly on Bottom)
+  { id: 20, name: 'Banka / İhale', shortName: 'Banka', type: 'bank_auction' },
   {
-    id: 19,
+    id: 21,
     name: 'Bomonti',
     shortName: 'Bomon.',
     type: 'district',
@@ -194,11 +199,8 @@ export const DEFAULT_BOARD_TEMPLATES: TileTemplate[] = [
     baseRent: 46,
     houseCost: 110,
   },
-
-  // Bottom row: 20..30 (right-to-left)
-  { id: 20, name: 'Banka / İhale', shortName: 'Banka', type: 'bank_auction' },
   {
-    id: 21,
+    id: 22,
     name: 'Şişli',
     shortName: 'Şişli',
     type: 'district',
@@ -208,8 +210,9 @@ export const DEFAULT_BOARD_TEMPLATES: TileTemplate[] = [
     baseRent: 50,
     houseCost: 115,
   },
+  { id: 23, name: 'Kriz', shortName: 'Kriz', type: 'crisis' },
   {
-    id: 22,
+    id: 24,
     name: 'Nişantaşı',
     shortName: 'Nişan.',
     type: 'district',
@@ -218,18 +221,6 @@ export const DEFAULT_BOARD_TEMPLATES: TileTemplate[] = [
     price: 250,
     baseRent: 54,
     houseCost: 125,
-  },
-  { id: 23, name: 'Kriz', shortName: 'Kriz', type: 'crisis' },
-  {
-    id: 24,
-    name: 'Maslak',
-    shortName: 'Maslak',
-    type: 'district',
-    colorGroup: 6,
-    colorHex: '#D4A359',
-    price: 260,
-    baseRent: 58,
-    houseCost: 135,
   },
   {
     id: 25,
@@ -242,75 +233,75 @@ export const DEFAULT_BOARD_TEMPLATES: TileTemplate[] = [
   },
   {
     id: 26,
+    name: 'Maslak',
+    shortName: 'Maslak',
+    type: 'district',
+    colorGroup: 6,
+    colorHex: '#D4A359',
+    price: 265,
+    baseRent: 58,
+    houseCost: 135,
+  },
+  {
+    id: 27,
     name: 'Levent',
     shortName: 'Levent',
     type: 'district',
     colorGroup: 6,
     colorHex: '#D4A359',
-    price: 275,
+    price: 280,
     baseRent: 62,
     houseCost: 140,
   },
+  { id: 28, name: 'Fırsat', shortName: 'Fırsat', type: 'opportunity' },
   {
-    id: 27,
+    id: 29,
     name: 'Ataşehir',
     shortName: 'Ataşe.',
     type: 'district',
     colorGroup: 6,
     colorHex: '#D4A359',
-    price: 290,
+    price: 295,
     baseRent: 66,
     houseCost: 150,
   },
-  { id: 28, name: 'Fırsat', shortName: 'Fırsat', type: 'opportunity' },
+  { id: 30, name: 'Vergi', shortName: 'Vergi', type: 'tax' },
+
+  // Left column: 31..39 (bottom-to-top; G7 & G8 strictly on Left)
   {
-    id: 29,
+    id: 31,
     name: 'Etiler',
     shortName: 'Etiler',
     type: 'district',
     colorGroup: 7,
     colorHex: '#D96B6B',
-    price: 305,
-    baseRent: 70,
+    price: 310,
+    baseRent: 72,
     houseCost: 160,
   },
-  { id: 30, name: 'Vergi', shortName: 'Vergi', type: 'tax' },
-
-  // Left column: 31..39 (bottom-to-top)
   {
-    id: 31,
+    id: 32,
     name: 'Ulus',
     shortName: 'Ulus',
     type: 'district',
     colorGroup: 7,
     colorHex: '#D96B6B',
-    price: 320,
-    baseRent: 74,
+    price: 325,
+    baseRent: 76,
     houseCost: 165,
   },
+  { id: 33, name: 'Kriz', shortName: 'Kriz', type: 'crisis' },
   {
-    id: 32,
+    id: 34,
     name: 'Bebek',
     shortName: 'Bebek',
     type: 'district',
     colorGroup: 7,
     colorHex: '#D96B6B',
-    price: 335,
-    baseRent: 78,
-    houseCost: 170,
+    price: 340,
+    baseRent: 80,
+    houseCost: 175,
   },
-  {
-    id: 33,
-    name: 'Karaköy',
-    shortName: 'Karak.',
-    type: 'district',
-    colorGroup: 8,
-    colorHex: '#4A6B6E',
-    price: 350,
-    baseRent: 82,
-    houseCost: 180,
-  },
-  { id: 34, name: 'Kriz', shortName: 'Kriz', type: 'crisis' },
   {
     id: 35,
     name: 'Havalimanı',
@@ -322,32 +313,22 @@ export const DEFAULT_BOARD_TEMPLATES: TileTemplate[] = [
   },
   {
     id: 36,
-    name: 'Emirgan',
-    shortName: 'Emirg.',
+    name: 'Karaköy',
+    shortName: 'Karak.',
     type: 'district',
     colorGroup: 8,
-    colorHex: '#4A6B6E',
+    colorHex: '#7C5D6F',
     price: 365,
-    baseRent: 86,
-    houseCost: 185,
+    baseRent: 88,
+    houseCost: 190,
   },
-  {
-    id: 37,
-    name: 'İstinye',
-    shortName: 'İstin.',
-    type: 'district',
-    colorGroup: 8,
-    colorHex: '#4A6B6E',
-    price: 380,
-    baseRent: 92,
-    houseCost: 195,
-  },
+  { id: 37, name: 'Fırsat', shortName: 'Fırsat', type: 'opportunity' },
   {
     id: 38,
     name: 'Bağdat Cad.',
     shortName: 'Bağdat',
     type: 'district',
-    colorGroup: 9,
+    colorGroup: 8,
     colorHex: '#7C5D6F',
     price: 400,
     baseRent: 98,
@@ -358,7 +339,7 @@ export const DEFAULT_BOARD_TEMPLATES: TileTemplate[] = [
     name: 'Sarıyer Yalı',
     shortName: 'Sarıy.',
     type: 'district',
-    colorGroup: 9,
+    colorGroup: 8,
     colorHex: '#7C5D6F',
     price: 440,
     baseRent: 112,

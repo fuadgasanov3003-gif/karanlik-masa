@@ -107,7 +107,7 @@ export const Lobby: React.FC<LobbyProps> = ({
   // Pre-room landing view
   if (!room) {
     return (
-      <div className="min-h-screen bg-[#FAF7F2] flex flex-col justify-between p-5 max-w-md mx-auto">
+      <div className="min-h-screen bg-[#FAF7F2] flex flex-col justify-between p-5 max-w-md lg:max-w-3xl mx-auto">
         <div className="space-y-5">
           {/* Header */}
           <div className="text-center pt-4 space-y-2">
@@ -115,10 +115,10 @@ export const Lobby: React.FC<LobbyProps> = ({
               <Sparkles className="w-3.5 h-3.5" />
               Sosyal Çıkarımlı & Ortaklıklı Kutu Oyunu
             </div>
-            <h1 className="text-3xl font-extrabold tracking-tight text-[#2C3531]">
+            <h1 className="text-3xl lg:text-4xl font-extrabold tracking-tight text-[#2C3531]">
               Karanlık Masa
             </h1>
-            <p className="text-xs text-[#6B7671] max-w-xs mx-auto leading-relaxed">
+            <p className="text-xs lg:text-sm text-[#6B7671] max-w-xs lg:max-w-md mx-auto leading-relaxed">
               İstanbul semtlerini ortaklaşa satın al, gizlice fısıldaş, hileli Bankacıyı suçüstü yakala!
             </p>
           </div>
@@ -135,6 +135,7 @@ export const Lobby: React.FC<LobbyProps> = ({
             </span>
           </div>
 
+          <div className="space-y-5 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-5 lg:items-start">
           {/* Profile Card */}
           <div className="bg-white rounded-2xl p-4 shadow-sm border border-[#E8E1D5] space-y-4">
             <div>
@@ -253,6 +254,7 @@ export const Lobby: React.FC<LobbyProps> = ({
               </div>
             )}
           </div>
+          </div>
         </div>
 
         {/* Shareable Online / LAN footer */}
@@ -284,7 +286,7 @@ export const Lobby: React.FC<LobbyProps> = ({
 
   // Inside Room Lobby
   return (
-    <div className="min-h-screen bg-[#FAF7F2] flex flex-col p-4 max-w-md mx-auto space-y-4">
+    <div className="min-h-screen bg-[#FAF7F2] flex flex-col p-4 lg:p-6 max-w-md lg:max-w-4xl mx-auto space-y-4">
       {/* Room Code Banner */}
       <div className="bg-white rounded-2xl p-4 shadow-sm border border-[#E8E1D5] flex items-center justify-between">
         <div>
@@ -315,6 +317,9 @@ export const Lobby: React.FC<LobbyProps> = ({
         </button>
       </div>
 
+      {/* Responsive 2-column Lobby Body on Desktop */}
+      <div className="space-y-4 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-5 lg:items-start">
+      <div className="space-y-4">
       {/* Players List */}
       <div className="bg-white rounded-2xl p-4 shadow-sm border border-[#E8E1D5] space-y-3">
         <div className="flex items-center justify-between">
@@ -434,6 +439,9 @@ export const Lobby: React.FC<LobbyProps> = ({
         </div>
       </div>
 
+      </div>
+
+      <div className="space-y-4">
       {/* Host Settings: Turn Length & District Customization */}
       {isHost && (
         <div className="bg-white rounded-2xl p-4 shadow-sm border border-[#E8E1D5] space-y-3.5">
@@ -471,7 +479,7 @@ export const Lobby: React.FC<LobbyProps> = ({
                 Semt İsimlerini Özelleştir
               </h3>
               <p className="text-[11px] text-[#6B7671]">
-                26 İstanbul semtini arkadaş grubunuza göre adlandırabilirsin.
+                24 İstanbul semtini arkadaş grubunuza göre adlandırabilirsin.
               </p>
             </div>
             <button
@@ -535,6 +543,8 @@ export const Lobby: React.FC<LobbyProps> = ({
             Aynı Wi-Fi: <strong className="font-mono">{wifiUrl}/?room={room.roomCode}</strong>
           </div>
         )}
+      </div>
+      </div>
       </div>
 
       {/* District Name Editor Modal */}

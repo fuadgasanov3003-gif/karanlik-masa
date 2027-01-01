@@ -34,7 +34,7 @@ export const BoardGrid: React.FC<BoardGridProps> = ({
   onSelectTile,
 }) => {
   const currentPlayer = room.players[room.currentTurnIndex];
-  const recentNews = room.news.slice(0, 3);
+  const recentNews = room.news.slice(0, 5);
   const currentTile = currentPlayer ? room.tiles[currentPlayer.position] : null;
 
   const playersByTile = new Map<number, PlayerState[]>();
@@ -47,11 +47,8 @@ export const BoardGrid: React.FC<BoardGridProps> = ({
   }
 
   return (
-    <div className="w-full bg-[#EDE6DA] p-1 rounded-2xl shadow-inner border border-[#E2D9C9]">
-      <div
-        className="grid grid-cols-11 gap-[2px] w-full"
-        style={{ gridTemplateRows: 'repeat(11, 35px)' }}
-      >
+    <div className="w-full lg:w-auto lg:h-full lg:max-h-[calc(100vh-92px)] lg:aspect-square lg:mx-auto bg-[#EDE6DA] p-1 lg:p-2 rounded-2xl shadow-inner border border-[#E2D9C9]">
+      <div className="grid grid-cols-11 gap-[2px] lg:gap-1 w-full board-grid-11">
         {/* 40 Symmetrical Perimeter Tiles (9 middle tiles per side + 4 corners) */}
         {room.tiles.map((tile) => {
           const { row, col } = getTileGridPosition(tile.id);
@@ -88,7 +85,7 @@ export const BoardGrid: React.FC<BoardGridProps> = ({
               type="button"
               onClick={() => onSelectTile(tile)}
               style={{ gridRow: row, gridColumn: col }}
-              className={`relative rounded-[5px] ${tileBg} border overflow-hidden flex flex-col justify-between p-[1.5px] text-left transition-all active:scale-95 ${
+              className={`relative rounded-[5px] lg:rounded-lg ${tileBg} border overflow-hidden flex flex-col justify-between p-[1.5px] lg:p-1 text-left transition-all active:scale-95 lg:hover:border-[#5F8575] lg:hover:shadow-sm ${
                 isCurrentFocus
                   ? 'border-[#5F8575] ring-2 ring-[#5F8575]/55 z-10'
                   : 'border-[#DFD6C7]'
@@ -98,7 +95,7 @@ export const BoardGrid: React.FC<BoardGridProps> = ({
               {/* Color bar */}
               {tile.colorHex ? (
                 <div
-                  className="w-full h-[4px] rounded-t-xs shrink-0"
+                  className="w-full h-[4px] lg:h-[7px] rounded-t-xs shrink-0"
                   style={{ backgroundColor: tile.colorHex }}
                 />
               ) : (
@@ -107,11 +104,11 @@ export const BoardGrid: React.FC<BoardGridProps> = ({
 
               {/* Owner indicator dots top-right */}
               {ownerColors.length > 0 && (
-                <div className="absolute top-[5px] right-[1.5px] flex -space-x-0.5 pointer-events-none">
+                <div className="absolute top-[5px] lg:top-[10px] right-[1.5px] lg:right-1 flex -space-x-0.5 pointer-events-none">
                   {ownerColors.map((hex, i) => (
                     <span
                       key={i}
-                      className="w-[6px] h-[6px] rounded-full border border-white shadow-xs"
+                      className="w-[6px] h-[6px] lg:w-2.5 lg:h-2.5 rounded-full border border-white shadow-xs"
                       style={{ backgroundColor: hex }}
                     />
                   ))}
@@ -121,32 +118,35 @@ export const BoardGrid: React.FC<BoardGridProps> = ({
               {/* Tile Name & Icon */}
               <div className="flex-1 flex flex-col items-center justify-center min-h-0 px-[0.5px]">
                 {TILE_ICONS[tile.type] && (
-                  <span className="text-[7.5px] leading-none">
+                  <span className="text-[7.5px] lg:text-sm leading-none">
                     {TILE_ICONS[tile.type]}
                   </span>
                 )}
                 <span
-                  className={`leading-[1.02] font-bold text-center text-[#2C3531] w-full truncate ${
-                    isCorner ? 'text-[5.8px]' : 'text-[5.6px] tracking-tighter'
+                  className={`leading-[1.02] lg:leading-tight font-bold text-center text-[#2C3531] w-full truncate ${
+                    isCorner
+                      ? 'text-[5.8px] lg:text-[10px]'
+                      : 'text-[5.6px] lg:text-[9.5px] tracking-tighter lg:tracking-tight'
                   }`}
                 >
-                  {displayLabel}
+                  <span className="lg:hidden">{displayLabel}</span>
+                  <span className="hidden lg:inline">{tile.name}</span>
                 </span>
               </div>
 
               {/* Price or Houses / Hotel */}
-              <div className="w-full flex items-center justify-between px-[1px] min-h-[8px]">
+              <div className="w-full flex items-center justify-between px-[1px] min-h-[8px] lg:min-h-[14px]">
                 {tile.houses === 5 ? (
-                  <span className="flex items-center text-[6px] font-extrabold text-[#B8873D]">
+                  <span className="flex items-center text-[6px] lg:text-[11px] font-extrabold text-[#B8873D]">
                     🏨
                   </span>
                 ) : tile.houses > 0 ? (
-                  <span className="flex items-center text-[5.8px] font-extrabold text-[#5F8575]">
-                    <Home className="w-[6.5px] h-[6.5px] mr-[0.5px] fill-current" />
+                  <span className="flex items-center text-[5.8px] lg:text-[10px] font-extrabold text-[#5F8575]">
+                    <Home className="w-[6.5px] h-[6.5px] lg:w-3 lg:h-3 mr-[0.5px] fill-current" />
                     {tile.houses}
                   </span>
                 ) : tile.price ? (
-                  <span className="text-[5.4px] font-bold text-[#7A847F]">
+                  <span className="text-[5.4px] lg:text-[9.5px] font-bold text-[#7A847F]">
                     {tile.price}M
                   </span>
                 ) : (
@@ -156,11 +156,11 @@ export const BoardGrid: React.FC<BoardGridProps> = ({
 
               {/* Player Pawns tucked bottom-right */}
               {occupants.length > 0 && (
-                <div className="absolute bottom-[1px] right-[1px] flex -space-x-1.5 pointer-events-none">
+                <div className="absolute bottom-[1px] lg:bottom-1 right-[1px] lg:right-1 flex -space-x-1.5 lg:-space-x-2 pointer-events-none">
                   {occupants.map((p) => (
                     <span
                       key={p.id}
-                      className={`w-[13px] h-[13px] rounded-full flex items-center justify-center text-[7.5px] bg-white shadow-md border-[1.5px] ${
+                      className={`w-[13px] h-[13px] lg:w-6 lg:h-6 rounded-full flex items-center justify-center text-[7.5px] lg:text-sm bg-white shadow-md border-[1.5px] lg:border-2 ${
                         p.id === currentPlayer?.id ? 'animate-pawn-hop scale-105 z-10' : ''
                       }`}
                       style={{ borderColor: p.color }}
@@ -177,17 +177,17 @@ export const BoardGrid: React.FC<BoardGridProps> = ({
         {/* Spacious Symmetrical Center 9x9 Hub */}
         <div
           style={{ gridRow: '2 / span 9', gridColumn: '2 / span 9' }}
-          className="bg-[#FAF7F2] rounded-xl border border-[#E5DDD0] p-2.5 flex flex-col justify-between overflow-hidden shadow-xs"
+          className="bg-[#FAF7F2] rounded-xl lg:rounded-2xl border border-[#E5DDD0] p-2.5 lg:p-5 flex flex-col justify-between overflow-hidden shadow-xs"
         >
           {/* Top: Turn Counter & Salary Health */}
           <div className="flex items-center justify-between gap-1">
-            <span className="px-2 py-0.5 rounded-full bg-white border border-[#E5DDD0] text-[10px] font-extrabold text-[#2C3531]">
+            <span className="px-2 lg:px-3 py-0.5 lg:py-1 rounded-full bg-white border border-[#E5DDD0] text-[10px] lg:text-xs font-extrabold text-[#2C3531]">
               {room.maxTurns === 0
                 ? `TUR ${room.turnNumber} • ∞`
                 : `TUR ${room.turnNumber}/${room.maxTurns}`}
             </span>
             <span
-              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+              className={`px-2 lg:px-3 py-0.5 lg:py-1 rounded-full text-[10px] lg:text-xs font-bold ${
                 room.currentSalary < 200
                   ? 'bg-[#FCECEC] text-[#D96B6B]'
                   : 'bg-[#EBF2EE] text-[#5F8575]'
@@ -198,9 +198,9 @@ export const BoardGrid: React.FC<BoardGridProps> = ({
             </span>
           </div>
 
-          {/* Middle: Active Turn + Big Tactile Single Die */}
-          <div className="flex flex-col items-center justify-center my-auto py-1 space-y-2">
-            <div className="text-[11px] font-bold text-[#6B7671] truncate max-w-full">
+          {/* Middle: Active Turn + Tactile 2 Dice */}
+          <div className="flex flex-col items-center justify-center my-auto py-1 space-y-2 lg:space-y-3">
+            <div className="text-[11px] lg:text-sm font-bold text-[#6B7671] truncate max-w-full">
               {currentPlayer ? (
                 <span>
                   Sıra:{' '}
@@ -214,7 +214,7 @@ export const BoardGrid: React.FC<BoardGridProps> = ({
             </div>
 
             <div
-              className={`flex items-center gap-2 ${
+              className={`flex items-center gap-2 lg:gap-3 ${
                 diceAnimating ? 'animate-dice-roll' : ''
               }`}
             >
@@ -222,7 +222,7 @@ export const BoardGrid: React.FC<BoardGridProps> = ({
                 room.lastDice.map((val, idx) => (
                   <div
                     key={idx}
-                    className={`w-12 h-12 rounded-2xl bg-white border-2 shadow-md flex items-center justify-center text-3xl text-[#2C3531] ${
+                    className={`w-12 h-12 lg:w-16 lg:h-16 rounded-2xl bg-white border-2 shadow-md flex items-center justify-center text-3xl lg:text-5xl text-[#2C3531] ${
                       room.lastDice &&
                       room.lastDice.length === 2 &&
                       room.lastDice[0] === room.lastDice[1]
@@ -234,46 +234,48 @@ export const BoardGrid: React.FC<BoardGridProps> = ({
                   </div>
                 ))
               ) : (
-                <div className="px-3.5 py-2.5 rounded-xl bg-white border border-[#E3DACB] text-xs font-bold text-[#5F8575] shadow-xs">
+                <div className="px-3.5 lg:px-5 py-2.5 lg:py-3 rounded-xl bg-white border border-[#E3DACB] text-xs lg:text-sm font-bold text-[#5F8575] shadow-xs">
                   🎲 2 Zar Bekleniyor
                 </div>
               )}
             </div>
 
             {room.doubleBonusRoll && currentPlayer && (
-              <div className="px-2.5 py-0.5 rounded-full bg-[#FBF3E4] border border-[#EEDAB8] text-[10px] font-extrabold text-[#9E722C]">
+              <div className="px-2.5 lg:px-3.5 py-0.5 lg:py-1 rounded-full bg-[#FBF3E4] border border-[#EEDAB8] text-[10px] lg:text-xs font-extrabold text-[#9E722C]">
                 ⚡ ÇİFT ZAR! Tekrar At ({currentPlayer.consecutiveDoubles}/3 — 3. çift hapis!)
               </div>
             )}
 
             {currentTile && room.lastMoveSteps > 0 && (
-              <div className="px-2.5 py-0.5 rounded-full bg-white border border-[#E8E1D5] text-[10px] font-bold text-[#5E6A64] truncate max-w-full">
+              <div className="px-2.5 lg:px-3.5 py-0.5 lg:py-1 rounded-full bg-white border border-[#E8E1D5] text-[10px] lg:text-xs font-bold text-[#5E6A64] truncate max-w-full">
                 +{room.lastMoveSteps} adım →{' '}
                 <strong className="text-[#2C3531]">{currentTile.name}</strong>
               </div>
             )}
           </div>
 
-          {/* Bottom: Live News Feed (Last 3 Events) */}
-          <div className="bg-white rounded-xl border border-[#E8E1D5] p-2 space-y-1">
+          {/* Bottom: Live News Feed (3 items on mobile, 5 items on desktop) */}
+          <div className="bg-white rounded-xl border border-[#E8E1D5] p-2 lg:p-3 space-y-1 lg:space-y-1.5">
             <div className="flex items-center justify-between">
-              <span className="text-[9px] font-extrabold uppercase tracking-wider text-[#D4A359]">
+              <span className="text-[9px] lg:text-[11px] font-extrabold uppercase tracking-wider text-[#D4A359]">
                 Canlı Haber Bandı
               </span>
-              <span className="text-[9px] font-bold text-[#9C9488]">
+              <span className="text-[9px] lg:text-[10px] font-bold text-[#9C9488]">
                 11×11 • 40 Kare
               </span>
             </div>
             <div className="space-y-1">
               {recentNews.length === 0 ? (
-                <p className="text-[10px] text-[#6B7671]">
+                <p className="text-[10px] lg:text-xs text-[#6B7671]">
                   Masada her şey şimdilik sakin...
                 </p>
               ) : (
                 recentNews.map((item, idx) => (
                   <p
                     key={item.id}
-                    className={`text-[9.5px] leading-snug line-clamp-1 ${
+                    className={`text-[9.5px] lg:text-xs leading-snug line-clamp-1 ${
+                      idx >= 3 ? 'hidden lg:block ' : ''
+                    }${
                       idx === 0
                         ? 'font-bold text-[#2C3531]'
                         : 'font-medium text-[#7A847F] border-t border-[#F4EFE7] pt-0.5'

@@ -48,11 +48,13 @@ import { GameOverScreen } from './components/GameOverScreen';
 import { FloatingReactions } from './components/FloatingReactions';
 
 type NavTab = 'map' | 'trade' | 'properties' | 'chat' | 'menu';
+type SideTab = Exclude<NavTab, 'map'>;
 
 export default function App() {
   const [connected, setConnected] = useState(false);
   const [room, setRoom] = useState<RoomPublicState | null>(null);
   const [activeTab, setActiveTab] = useState<NavTab>('map');
+  const [desktopSideTab, setDesktopSideTab] = useState<SideTab>('chat');
   const [tradeInitSection, setTradeInitSection] = useState<'offers' | 'partner' | 'secret' | 'loan'>('offers');
   const [chatInitMode, setChatInitMode] = useState<'public' | 'whisper'>('public');
   const [selectedTileId, setSelectedTileId] = useState<number | null>(null);
@@ -412,13 +414,343 @@ export default function App() {
     room.lastAuditResult && auditKey !== dismissedAuditKey
   );
 
+  const openSideSection = (tab: SideTab) => {
+    setActiveTab(tab);
+    setDesktopSideTab(tab);
+  };
+
+  const turnControlsCard = (
+    <div className="bg-white rounded-2xl p-3 border border-[#E8E1D5] shadow-xs space-y-2.5 shrink-0">
+      <div className="flex items-center justify-between">
+        <div>
+          <div className="text-[10px] font-bold uppercase tracking-wider text-[#6B7671]">
+            Bakiyen
+          </div>
+          <div className="flex items-baseline gap-1.5">
+            <span
+              className={`text-xl font-extrabold leading-tight ${
+                (me?.cash ?? 0) < 0 ? 'text-[#D96B6B]' : 'text-[#2C3531]'
+              }`}
+            >
+              {me?.cash ?? 0}M
+            </span>
+            {isBanker && room.bankerSecret && room.bankerSecret.stash > 0 && (
+              <span
+                className="px-1.5 py-0.5 rounded-md bg-[#2C3531] text-[#D4A359] text-[10px] font-extrabold"
+                title="Gizli Kasa (sadece sen görürsün)"
+              >
+                +{room.bankerSecret.stash}M 🔒
+              </span>
+            )}
+          </div>
+        </div>
+
+        {myRoleInfo && (
+          <div className="text-right">
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FAF7F2] border border-[#E3DACB] text-[11px] font-extrabold text-[#2C3531]">
+              {myRoleInfo.badge} {myRoleInfo.name}
+            </span>
+            <div className="text-[10px] text-[#6B7671] mt-0.5">
+              {myRoleInfo.shortDesc}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Prominent Current-Tile Purchase / Auction Banner during post_roll */}
+      {isMyTurn && room.turnPhase === 'post_roll' && (() => {
+        const standingTile = room.tiles[currentPlayer.position];
+        const canBuyStanding =
+          standingTile &&
+          (standingTile.type === 'district' || standingTile.type === 'transit') &&
+          standingTile.owners.length === 0 &&
+          standingTile.price !== undefined;
+        const aucTile =
+          room.bankAuctionTileId !== null
+            ? room.tiles[room.bankAuctionTileId]
+            : null;
+        const canBuyAuction =
+          aucTile && aucTile.owners.length === 0 && aucTile.price !== undefined;
+
+        if (!canBuyStanding && !canBuyAuction) return null;
+
+        return (
+          <div className="p-2.5 rounded-xl bg-[#EBF2EE] border border-[#C8DED2] space-y-2">
+            {canBuyStanding && standingTile && standingTile.price && (
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[10px] font-bold text-[#4B6B5E]">
+                    Sahipsiz Mülk Fırsatı
+                  </div>
+                  <div className="text-xs font-extrabold text-[#2C3531] truncate">
+                    {standingTile.name} — {standingTile.price}M
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    disabled={((me?.cash || 0) + (room.bankerSecret?.stash || 0)) < standingTile.price}
+                    onClick={() => emitAction('buy_tile', { tileId: standingTile.id, isAuction: false })}
+                    className="px-3 py-1.5 rounded-lg bg-[#5F8575] hover:bg-[#4B6B5E] disabled:opacity-40 text-white text-xs font-extrabold"
+                  >
+                    Satın Al
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedTileId(standingTile.id)}
+                    className="px-2.5 py-1.5 rounded-lg bg-white text-[#8A6120] border border-[#EEDAB8] text-xs font-bold"
+                  >
+                    Ortaklık
+                  </button>
+                </div>
+              </div>
+            )}
+            {canBuyAuction && aucTile && aucTile.price && (
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[10px] font-bold text-[#8A6120]">
+                    🏛️ Banka İhalesi (%20 İndirim)
+                  </div>
+                  <div className="text-xs font-extrabold text-[#2C3531] truncate">
+                    {aucTile.name} — {Math.round(aucTile.price * 0.8)}M
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={((me?.cash || 0) + (room.bankerSecret?.stash || 0)) < Math.round(aucTile.price * 0.8)}
+                  onClick={() => emitAction('buy_tile', { tileId: aucTile.id, isAuction: true })}
+                  className="px-3 py-1.5 rounded-lg bg-[#D4A359] hover:bg-[#B8873D] disabled:opacity-40 text-white text-xs font-extrabold shrink-0"
+                >
+                  İhaleden Al
+                </button>
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
+      {/* Big Primary CTA: ZAR AT / KEFALET / TURU BİTİR */}
+      <div className="flex gap-2">
+        {isMyTurn && room.turnPhase === 'waiting_roll' && (me?.jailTurns || 0) > 0 && (
+          <button
+            type="button"
+            onClick={() => emitAction('pay_bail')}
+            disabled={((me?.cash || 0) + (room.bankerSecret?.stash || 0)) < 250}
+            className="px-3 py-3 rounded-xl bg-[#D4A359] hover:bg-[#B8873D] disabled:opacity-40 text-white text-xs font-extrabold flex items-center justify-center gap-1 shrink-0"
+          >
+            <Unlock className="w-4 h-4" />
+            250M Kefalet
+          </button>
+        )}
+
+        {isMyTurn && room.turnPhase === 'waiting_roll' ? (
+          <button
+            type="button"
+            onClick={() => emitAction('roll_dice')}
+            className="flex-1 py-3 rounded-xl bg-[#5F8575] hover:bg-[#4B6B5E] active:scale-[0.99] text-white text-sm font-extrabold shadow-sm flex items-center justify-center gap-2 transition-all"
+          >
+            <Dices className="w-5 h-5" />
+            {(me?.jailTurns || 0) > 0
+              ? `ÇİFT ZARLA ÇIKMAYI DENE (${me?.jailTurns} TUR)`
+              : 'ZAR AT (2 ZAR)'}
+          </button>
+        ) : isMyTurn && room.turnPhase === 'post_roll' && room.doubleBonusRoll ? (
+          <button
+            type="button"
+            onClick={() => emitAction('roll_dice')}
+            className="flex-1 py-3 rounded-xl bg-[#D4A359] hover:bg-[#B8873D] active:scale-[0.99] text-white text-sm font-extrabold shadow-sm flex items-center justify-center gap-2 transition-all"
+          >
+            <Dices className="w-5 h-5" />
+            ÇİFT ATTIN! TEKRAR ZAR AT ({me?.consecutiveDoubles || 1}/3)
+          </button>
+        ) : isMyTurn && room.turnPhase === 'post_roll' ? (
+          <button
+            type="button"
+            onClick={() => emitAction('end_turn')}
+            className="flex-1 py-3 rounded-xl bg-[#2C3531] hover:bg-[#1E2522] active:scale-[0.99] text-white text-sm font-extrabold shadow-sm flex items-center justify-center gap-2 transition-all"
+          >
+            <CheckCircle2 className="w-5 h-5 text-[#D4A359]" />
+            TURU BİTİR
+          </button>
+        ) : (
+          <div className="flex-1 py-2.5 px-3 rounded-xl bg-[#FAF7F2] border border-[#E8E1D5] flex items-center justify-between gap-2">
+            <span className="text-xs font-bold text-[#6B7671] truncate">
+              {currentPlayer?.avatar} {currentPlayer?.name}{' '}
+              {!currentPlayer?.isBot && !currentPlayer?.connected
+                ? '(Bağlantı koptu)'
+                : 'oynuyor...'}
+            </span>
+            {me?.isHost &&
+              currentPlayer &&
+              !currentPlayer.isBot &&
+              !currentPlayer.connected && (
+                <button
+                  type="button"
+                  onClick={() => emitAction('skip_disconnected_turn')}
+                  className="px-2.5 py-1 rounded-lg bg-[#D4A359] text-white text-[10px] font-extrabold shrink-0"
+                >
+                  ⏭️ Sırayı Atla
+                </button>
+              )}
+          </div>
+        )}
+      </div>
+
+      {/* Quick Strategic Actions: Ortaklık, Fısılda, Bankacıyı Denetle */}
+      <div className="grid grid-cols-3 gap-1.5">
+        <button
+          type="button"
+          onClick={() => {
+            setTradeInitSection('partner');
+            openSideSection('trade');
+          }}
+          className="py-2 px-2 rounded-xl bg-[#FBF3E4] hover:bg-[#F5E6C8] text-[#8A6120] border border-[#EEDAB8] text-[11px] font-extrabold flex items-center justify-center gap-1"
+        >
+          <Handshake className="w-3.5 h-3.5 shrink-0" />
+          Ortaklık
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setChatInitMode('whisper');
+            openSideSection('chat');
+          }}
+          className="py-2 px-2 rounded-xl bg-[#FAF7F2] hover:bg-[#EFE9DF] text-[#2C3531] border border-[#E3DACB] text-[11px] font-extrabold flex items-center justify-center gap-1"
+        >
+          <Lock className="w-3.5 h-3.5 shrink-0 text-[#5F8575]" />
+          Fısılda
+        </button>
+        <button
+          type="button"
+          disabled={!isMyTurn || isBanker || Boolean(room.rescue)}
+          onClick={() => emitAction('audit_banker')}
+          className="py-2 px-2 rounded-xl bg-[#FCECEC] hover:bg-[#F8DADA] disabled:opacity-40 text-[#BD4F4F] border border-[#F2CACA] text-[11px] font-extrabold flex items-center justify-center gap-1"
+          title={
+            isBanker
+              ? 'Bankacı kendini denetleyemez'
+              : !isMyTurn
+              ? 'Sadece kendi sıranda denetleyebilirsin'
+              : 'Bankacı son 3 turda para çaldıysa yakala!'
+          }
+        >
+          <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+          Denetle
+        </button>
+      </div>
+
+      {/* Quick Reactions Row */}
+      <div className="flex items-center justify-between pt-0.5">
+        <span className="text-[10px] font-bold text-[#8C9590]">
+          Hızlı Tepki:
+        </span>
+        <div className="flex gap-1">
+          {(
+            [
+              ['clap', '👏'],
+              ['tomato', '🍅'],
+              ['money', '💸'],
+              ['spy', '🕵️'],
+            ] as [ReactionType, string][]
+          ).map(([type, emoji]) => (
+            <button
+              key={type}
+              type="button"
+              onClick={() => handleSendReaction(type)}
+              className="w-7 h-7 rounded-lg bg-[#FAF7F2] hover:bg-[#EFE9DF] border border-[#E8E1D5] text-sm flex items-center justify-center active:scale-90 transition-transform"
+            >
+              {emoji}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+
+  const renderSidePanelContent = (tab: SideTab) => {
+    if (tab === 'trade') {
+      return (
+        <TradeTab
+          room={room}
+          initialSection={tradeInitSection}
+          onProposePartnership={(toPlayerId, tileId, targetShare, customPrice) =>
+            emitAction(
+              'propose_partnership',
+              { toPlayerId, tileId, targetShare, customPrice },
+              'Ortaklık teklifi gönderildi!'
+            )
+          }
+          onProposeSecretSale={(toPlayerId, tileId, price) =>
+            emitAction(
+              'propose_secret_sale',
+              { toPlayerId, tileId, price },
+              'Gizli hisse teklifi sessizce iletildi!'
+            )
+          }
+          onRespondTrade={(offerId, accept) =>
+            emitAction('respond_trade', { offerId, accept })
+          }
+          onRequestLoan={(lenderId, amount) =>
+            emitAction(
+              'request_loan',
+              { lenderId, amount },
+              'Senet talebi gönderildi!'
+            )
+          }
+          onRespondLoan={(loanId, accept) =>
+            emitAction('respond_loan', { loanId, accept })
+          }
+        />
+      );
+    }
+    if (tab === 'properties') {
+      return (
+        <PropertiesTab
+          room={room}
+          onSelectTile={(tile) => setSelectedTileId(tile.id)}
+          onBuildHouse={(tileId) => emitAction('build_house', { tileId })}
+          onSellShareBank={(tileId) => emitAction('sell_share_bank', { tileId })}
+        />
+      );
+    }
+    if (tab === 'chat') {
+      return (
+        <ChatTab
+          room={room}
+          initialMode={chatInitMode}
+          onSendChat={(text) => emitAction('send_chat', { text })}
+          onSendWhisper={(toPlayerId, text, bribeAmount, pactType) =>
+            emitAction(
+              'send_whisper',
+              { toPlayerId, text, bribeAmount, pactType },
+              pactType ? 'Gizli anlaşma fısıltısı gönderildi!' : 'Fısıltı gönderildi!'
+            )
+          }
+          onRespondPact={(pactId, accept) =>
+            emitAction('respond_pact', { pactId, accept })
+          }
+          onSendReaction={handleSendReaction}
+        />
+      );
+    }
+    return (
+      <MenuTab
+        room={room}
+        muted={muted}
+        lanIps={lanIps}
+        publicUrl={publicUrl}
+        onToggleMute={handleToggleMute}
+        onLeaveRoom={handleLeaveRoom}
+      />
+    );
+  };
+
   return (
     <div className="min-h-screen bg-[#EFEAE0] flex justify-center">
-      {/* Centered Mobile-First Frame (expands neatly to max-w-lg on desktop for 11x11 clarity) */}
-      <div className="w-full max-w-lg min-h-screen bg-[#FAF7F2] flex flex-col shadow-xl border-x border-[#E5DDD0] relative">
+      {/* Mobile-First Frame (<1024px) that expands into a Wide 2-Column Tabletop Layout on Desktop (>=1024px) */}
+      <div className="w-full max-w-lg lg:max-w-[1440px] min-h-screen lg:h-screen lg:overflow-hidden bg-[#FAF7F2] flex flex-col shadow-xl border-x border-[#E5DDD0] relative">
         {/* DISCONNECTED BANNER */}
         {!connected && (
-          <div className="bg-[#D96B6B] text-white text-[11px] font-bold py-1.5 px-3 sticky top-0 z-40 flex items-center justify-between gap-2">
+          <div className="bg-[#D96B6B] text-white text-[11px] font-bold py-1.5 px-3 sticky top-0 z-40 flex items-center justify-between gap-2 shrink-0">
             <span>⚠️ Sunucu bağlantısı koptu — yeniden bağlanılıyor...</span>
             <button
               type="button"
@@ -434,18 +766,19 @@ export default function App() {
         )}
 
         {/* TOP BAR: Room Code + Sound + Player Summary Strip */}
-        <header className="bg-white border-b border-[#E8E1D5] px-3 pt-2.5 pb-2 space-y-2 sticky top-0 z-30">
-          <div className="flex items-center justify-between">
+        <header className="bg-white border-b border-[#E8E1D5] px-3 lg:px-5 pt-2.5 pb-2 lg:py-2 space-y-2 lg:space-y-0 lg:flex lg:items-center lg:justify-between lg:gap-4 sticky top-0 z-30 shrink-0">
+          <div className="flex items-center justify-between lg:justify-start lg:gap-3 shrink-0">
             <div className="flex items-center gap-2">
-              <span className="text-xs font-extrabold text-[#2C3531] tracking-tight">
+              <span className="text-xs lg:text-base font-extrabold text-[#2C3531] tracking-tight">
                 Karanlık Masa
               </span>
-              <span className="px-2 py-0.5 rounded-full bg-[#FAF7F2] border border-[#E3DACB] text-[10px] font-extrabold text-[#5F8575]">
+              <span className="px-2 py-0.5 rounded-full bg-[#FAF7F2] border border-[#E3DACB] text-[10px] lg:text-xs font-extrabold text-[#5F8575]">
                 #{room.roomCode}
               </span>
             </div>
 
-            <div className="flex items-center gap-1.5">
+            {/* Mobile-only right buttons */}
+            <div className="flex items-center gap-1.5 lg:hidden">
               {isBanker && room.bankerSecret && (
                 <button
                   type="button"
@@ -475,13 +808,13 @@ export default function App() {
           </div>
 
           {/* Horizontal Player Summary Strip */}
-          <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+          <div className="flex gap-1.5 lg:gap-2 overflow-x-auto pb-0.5 lg:pb-0 lg:flex-1 lg:justify-center">
             {room.players.map((p, idx) => {
               const active = idx === room.currentTurnIndex;
               return (
                 <div
                   key={p.id}
-                  className={`flex items-center gap-1.5 px-2 py-1 rounded-xl border shrink-0 transition-all ${
+                  className={`flex items-center gap-1.5 lg:gap-2 px-2 lg:px-3 py-1 lg:py-1.5 rounded-xl border shrink-0 transition-all ${
                     p.bankrupt
                       ? 'bg-[#F5F2EC] border-[#E5DDD0] opacity-50 line-through'
                       : active
@@ -490,19 +823,19 @@ export default function App() {
                   }`}
                 >
                   <span
-                    className="w-6 h-6 rounded-full bg-white flex items-center justify-center text-xs border-2 shrink-0"
+                    className="w-6 h-6 lg:w-7 lg:h-7 rounded-full bg-white flex items-center justify-center text-xs lg:text-sm border-2 shrink-0"
                     style={{ borderColor: p.color }}
                   >
                     {p.avatar}
                   </span>
                   <div className="leading-tight">
-                    <div className="text-[10px] font-extrabold text-[#2C3531] max-w-[66px] truncate flex items-center gap-0.5">
+                    <div className="text-[10px] lg:text-xs font-extrabold text-[#2C3531] max-w-[66px] lg:max-w-[110px] truncate flex items-center gap-0.5">
                       {p.name.replace(' (Bot)', '')}
                       {p.role === 'banker' && <span title="Bankacı">🏦</span>}
                       {p.jailTurns > 0 && <span title="Hapiste">⛓️</span>}
                     </div>
                     <div
-                      className={`text-[10px] font-bold ${
+                      className={`text-[10px] lg:text-xs font-bold ${
                         p.cash < 0 ? 'text-[#D96B6B]' : 'text-[#5F8575]'
                       }`}
                     >
@@ -513,347 +846,145 @@ export default function App() {
               );
             })}
           </div>
+
+          {/* Desktop-only right buttons */}
+          <div className="hidden lg:flex items-center gap-2 shrink-0">
+            {isBanker && room.bankerSecret && (
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.play('banker');
+                  setBankerDrawerOpen(true);
+                }}
+                className="px-3.5 py-1.5 rounded-full bg-[#2C3531] hover:bg-[#1E2522] text-[#FBF3E4] text-xs font-extrabold flex items-center gap-1.5 shadow-xs active:scale-95 transition-transform"
+              >
+                <Landmark className="w-3.5 h-3.5 text-[#D4A359]" />
+                Bankacı Paneli
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleToggleMute}
+              className="p-2 rounded-full bg-[#FAF7F2] hover:bg-[#EFE9DF] border border-[#E3DACB] text-[#5E6A64]"
+              aria-label="Sesi aç/kapat"
+            >
+              {muted ? (
+                <VolumeX className="w-4 h-4 text-[#D96B6B]" />
+              ) : (
+                <Volume2 className="w-4 h-4 text-[#5F8575]" />
+              )}
+            </button>
+          </div>
         </header>
 
-        {/* MAIN CONTENT AREA */}
-        <main className="flex-1 px-1.5 sm:px-3 pt-2 pb-20 overflow-y-auto space-y-2.5">
-          {activeTab === 'map' && (
-            <>
-              {/* 7x7 Board */}
-              <BoardGrid
-                room={room}
-                displayPositions={displayPositions}
-                diceAnimating={diceAnimating}
-                onSelectTile={(tile) => setSelectedTileId(tile.id)}
-                onBuyTile={(tileId, isAuction) =>
-                  emitAction('buy_tile', { tileId, isAuction })
-                }
-              />
+        {/* MAIN CONTENT AREA: Mobile 5-Tab Flow (<1024px) + Desktop 2-Column Tabletop (>=1024px) */}
+        <main className="flex-1 min-h-0 px-1.5 sm:px-3 pt-2 pb-20 lg:p-4 lg:pb-4 overflow-y-auto lg:overflow-hidden lg:grid lg:grid-cols-[minmax(0,1fr)_400px] xl:grid-cols-[minmax(0,1fr)_440px] lg:gap-4">
+          {/* MOBILE VIEW (< 1024px) — 100% unchanged flow */}
+          <div className="lg:hidden space-y-2.5">
+            {activeTab === 'map' && (
+              <>
+                <BoardGrid
+                  room={room}
+                  displayPositions={displayPositions}
+                  diceAnimating={diceAnimating}
+                  onSelectTile={(tile) => setSelectedTileId(tile.id)}
+                  onBuyTile={(tileId, isAuction) =>
+                    emitAction('buy_tile', { tileId, isAuction })
+                  }
+                />
+                {turnControlsCard}
+              </>
+            )}
+            {activeTab !== 'map' && renderSidePanelContent(activeTab)}
+          </div>
 
-              {/* Balance & Primary Turn Controls */}
-              <div className="bg-white rounded-2xl p-3 border border-[#E8E1D5] shadow-xs space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-[#6B7671]">
-                      Bakiyen
-                    </div>
-                    <div className="flex items-baseline gap-1.5">
-                      <span
-                        className={`text-xl font-extrabold leading-tight ${
-                          (me?.cash ?? 0) < 0 ? 'text-[#D96B6B]' : 'text-[#2C3531]'
-                        }`}
-                      >
-                        {me?.cash ?? 0}M
-                      </span>
-                      {isBanker && room.bankerSecret && room.bankerSecret.stash > 0 && (
-                        <span
-                          className="px-1.5 py-0.5 rounded-md bg-[#2C3531] text-[#D4A359] text-[10px] font-extrabold"
-                          title="Gizli Kasa (sadece sen görürsün)"
-                        >
-                          +{room.bankerSecret.stash}M 🔒
+          {/* DESKTOP LEFT COLUMN (>= 1024px): Always-Visible Big Square 11x11 Board */}
+          <div className="hidden lg:flex items-center justify-center min-h-0 h-full overflow-hidden">
+            <BoardGrid
+              room={room}
+              displayPositions={displayPositions}
+              diceAnimating={diceAnimating}
+              onSelectTile={(tile) => setSelectedTileId(tile.id)}
+              onBuyTile={(tileId, isAuction) =>
+                emitAction('buy_tile', { tileId, isAuction })
+              }
+            />
+          </div>
+
+          {/* DESKTOP RIGHT COLUMN (>= 1024px): Pinned Controls + Scrollable Side Tabs */}
+          <div className="hidden lg:flex flex-col gap-3 min-h-0 h-full">
+            {turnControlsCard}
+
+            <div className="flex-1 min-h-0 flex flex-col bg-[#FAF7F2] rounded-2xl border border-[#E5DDD0] overflow-hidden">
+              {/* Desktop 4-Tab Bar */}
+              <div className="grid grid-cols-4 gap-1 bg-white p-1.5 border-b border-[#E8E1D5] shrink-0">
+                {(
+                  [
+                    {
+                      id: 'chat' as SideTab,
+                      label: 'Sohbet',
+                      icon: MessageCircle,
+                      badge: pendingPactCount,
+                    },
+                    {
+                      id: 'trade' as SideTab,
+                      label: 'Ticaret',
+                      icon: Handshake,
+                      badge: pendingIncomingCount,
+                    },
+                    {
+                      id: 'properties' as SideTab,
+                      label: 'Tapularım',
+                      icon: Building2,
+                      badge: 0,
+                    },
+                    {
+                      id: 'menu' as SideTab,
+                      label: 'Menü',
+                      icon: Menu,
+                      badge: 0,
+                    },
+                  ] as const
+                ).map((tab) => {
+                  const Icon = tab.icon;
+                  const active = desktopSideTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => {
+                        if (tab.id === 'chat') setChatInitMode('public');
+                        if (tab.id === 'trade') setTradeInitSection('offers');
+                        openSideSection(tab.id);
+                      }}
+                      className={`py-2 px-1 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1 relative transition-colors ${
+                        active
+                          ? 'bg-[#EBF2EE] text-[#5F8575]'
+                          : 'text-[#7A847F] hover:bg-[#FAF7F2]'
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">{tab.label}</span>
+                      {tab.badge > 0 && (
+                        <span className="min-w-[16px] h-[16px] px-1 rounded-full bg-[#D96B6B] text-white text-[9px] font-extrabold flex items-center justify-center">
+                          {tab.badge}
                         </span>
                       )}
-                    </div>
-                  </div>
-
-                  {myRoleInfo && (
-                    <div className="text-right">
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FAF7F2] border border-[#E3DACB] text-[11px] font-extrabold text-[#2C3531]">
-                        {myRoleInfo.badge} {myRoleInfo.name}
-                      </span>
-                      <div className="text-[10px] text-[#6B7671] mt-0.5">
-                        {myRoleInfo.shortDesc}
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* Prominent Current-Tile Purchase / Auction Banner during post_roll */}
-                {isMyTurn && room.turnPhase === 'post_roll' && (() => {
-                  const standingTile = room.tiles[currentPlayer.position];
-                  const canBuyStanding =
-                    standingTile &&
-                    (standingTile.type === 'district' || standingTile.type === 'transit') &&
-                    standingTile.owners.length === 0 &&
-                    standingTile.price !== undefined;
-                  const aucTile =
-                    room.bankAuctionTileId !== null
-                      ? room.tiles[room.bankAuctionTileId]
-                      : null;
-                  const canBuyAuction =
-                    aucTile && aucTile.owners.length === 0 && aucTile.price !== undefined;
-
-                  if (!canBuyStanding && !canBuyAuction) return null;
-
-                  return (
-                    <div className="p-2.5 rounded-xl bg-[#EBF2EE] border border-[#C8DED2] space-y-2">
-                      {canBuyStanding && standingTile && standingTile.price && (
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="text-[10px] font-bold text-[#4B6B5E]">
-                              Sahipsiz Mülk Fırsatı
-                            </div>
-                            <div className="text-xs font-extrabold text-[#2C3531] truncate">
-                              {standingTile.name} — {standingTile.price}M
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <button
-                              type="button"
-                              disabled={((me?.cash || 0) + (room.bankerSecret?.stash || 0)) < standingTile.price}
-                              onClick={() => emitAction('buy_tile', { tileId: standingTile.id, isAuction: false })}
-                              className="px-3 py-1.5 rounded-lg bg-[#5F8575] hover:bg-[#4B6B5E] disabled:opacity-40 text-white text-xs font-extrabold"
-                            >
-                              Satın Al
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setSelectedTileId(standingTile.id)}
-                              className="px-2.5 py-1.5 rounded-lg bg-white text-[#8A6120] border border-[#EEDAB8] text-xs font-bold"
-                            >
-                              Ortaklık
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                      {canBuyAuction && aucTile && aucTile.price && (
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="text-[10px] font-bold text-[#8A6120]">
-                              🏛️ Banka İhalesi (%20 İndirim)
-                            </div>
-                            <div className="text-xs font-extrabold text-[#2C3531] truncate">
-                              {aucTile.name} — {Math.round(aucTile.price * 0.8)}M
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            disabled={((me?.cash || 0) + (room.bankerSecret?.stash || 0)) < Math.round(aucTile.price * 0.8)}
-                            onClick={() => emitAction('buy_tile', { tileId: aucTile.id, isAuction: true })}
-                            className="px-3 py-1.5 rounded-lg bg-[#D4A359] hover:bg-[#B8873D] disabled:opacity-40 text-white text-xs font-extrabold shrink-0"
-                          >
-                            İhaleden Al
-                          </button>
-                        </div>
-                      )}
-                    </div>
+                    </button>
                   );
-                })()}
-
-                {/* Big Primary CTA: ZAR AT / KEFALET / TURU BİTİR */}
-                <div className="flex gap-2">
-                  {isMyTurn && room.turnPhase === 'waiting_roll' && (me?.jailTurns || 0) > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => emitAction('pay_bail')}
-                      disabled={((me?.cash || 0) + (room.bankerSecret?.stash || 0)) < 250}
-                      className="px-3 py-3 rounded-xl bg-[#D4A359] hover:bg-[#B8873D] disabled:opacity-40 text-white text-xs font-extrabold flex items-center justify-center gap-1 shrink-0"
-                    >
-                      <Unlock className="w-4 h-4" />
-                      250M Kefalet
-                    </button>
-                  )}
-
-                  {isMyTurn && room.turnPhase === 'waiting_roll' ? (
-                    <button
-                      type="button"
-                      onClick={() => emitAction('roll_dice')}
-                      className="flex-1 py-3 rounded-xl bg-[#5F8575] hover:bg-[#4B6B5E] active:scale-[0.99] text-white text-sm font-extrabold shadow-sm flex items-center justify-center gap-2 transition-all"
-                    >
-                      <Dices className="w-5 h-5" />
-                      {(me?.jailTurns || 0) > 0
-                        ? `ÇİFT ZARLA ÇIKMAYI DENE (${me?.jailTurns} TUR)`
-                        : 'ZAR AT (2 ZAR)'}
-                    </button>
-                  ) : isMyTurn && room.turnPhase === 'post_roll' && room.doubleBonusRoll ? (
-                    <button
-                      type="button"
-                      onClick={() => emitAction('roll_dice')}
-                      className="flex-1 py-3 rounded-xl bg-[#D4A359] hover:bg-[#B8873D] active:scale-[0.99] text-white text-sm font-extrabold shadow-sm flex items-center justify-center gap-2 transition-all"
-                    >
-                      <Dices className="w-5 h-5" />
-                      ÇİFT ATTIN! TEKRAR ZAR AT ({me?.consecutiveDoubles || 1}/3)
-                    </button>
-                  ) : isMyTurn && room.turnPhase === 'post_roll' ? (
-                    <button
-                      type="button"
-                      onClick={() => emitAction('end_turn')}
-                      className="flex-1 py-3 rounded-xl bg-[#2C3531] hover:bg-[#1E2522] active:scale-[0.99] text-white text-sm font-extrabold shadow-sm flex items-center justify-center gap-2 transition-all"
-                    >
-                      <CheckCircle2 className="w-5 h-5 text-[#D4A359]" />
-                      TURU BİTİR
-                    </button>
-                  ) : (
-                    <div className="flex-1 py-2.5 px-3 rounded-xl bg-[#FAF7F2] border border-[#E8E1D5] flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-[#6B7671] truncate">
-                        {currentPlayer?.avatar} {currentPlayer?.name}{' '}
-                        {!currentPlayer?.isBot && !currentPlayer?.connected
-                          ? '(Bağlantı koptu)'
-                          : 'oynuyor...'}
-                      </span>
-                      {me?.isHost &&
-                        currentPlayer &&
-                        !currentPlayer.isBot &&
-                        !currentPlayer.connected && (
-                          <button
-                            type="button"
-                            onClick={() => emitAction('skip_disconnected_turn')}
-                            className="px-2.5 py-1 rounded-lg bg-[#D4A359] text-white text-[10px] font-extrabold shrink-0"
-                          >
-                            ⏭️ Sırayı Atla
-                          </button>
-                        )}
-                    </div>
-                  )}
-                </div>
-
-                {/* Quick Strategic Actions: Ortaklık, Fısılda, Bankacıyı Denetle */}
-                <div className="grid grid-cols-3 gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setTradeInitSection('partner');
-                      setActiveTab('trade');
-                    }}
-                    className="py-2 px-2 rounded-xl bg-[#FBF3E4] hover:bg-[#F5E6C8] text-[#8A6120] border border-[#EEDAB8] text-[11px] font-extrabold flex items-center justify-center gap-1"
-                  >
-                    <Handshake className="w-3.5 h-3.5 shrink-0" />
-                    Ortaklık
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setChatInitMode('whisper');
-                      setActiveTab('chat');
-                    }}
-                    className="py-2 px-2 rounded-xl bg-[#FAF7F2] hover:bg-[#EFE9DF] text-[#2C3531] border border-[#E3DACB] text-[11px] font-extrabold flex items-center justify-center gap-1"
-                  >
-                    <Lock className="w-3.5 h-3.5 shrink-0 text-[#5F8575]" />
-                    Fısılda
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!isMyTurn || isBanker || Boolean(room.rescue)}
-                    onClick={() => emitAction('audit_banker')}
-                    className="py-2 px-2 rounded-xl bg-[#FCECEC] hover:bg-[#F8DADA] disabled:opacity-40 text-[#BD4F4F] border border-[#F2CACA] text-[11px] font-extrabold flex items-center justify-center gap-1"
-                    title={
-                      isBanker
-                        ? 'Bankacı kendini denetleyemez'
-                        : !isMyTurn
-                        ? 'Sadece kendi sıranda denetleyebilirsin'
-                        : 'Bankacı son 3 turda para çaldıysa yakala!'
-                    }
-                  >
-                    <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
-                    Denetle
-                  </button>
-                </div>
-
-                {/* Quick Reactions Row right under map */}
-                <div className="flex items-center justify-between pt-0.5">
-                  <span className="text-[10px] font-bold text-[#8C9590]">
-                    Hızlı Tepki:
-                  </span>
-                  <div className="flex gap-1">
-                    {(
-                      [
-                        ['clap', '👏'],
-                        ['tomato', '🍅'],
-                        ['money', '💸'],
-                        ['spy', '🕵️'],
-                      ] as [ReactionType, string][]
-                    ).map(([type, emoji]) => (
-                      <button
-                        key={type}
-                        type="button"
-                        onClick={() => handleSendReaction(type)}
-                        className="w-7 h-7 rounded-lg bg-[#FAF7F2] hover:bg-[#EFE9DF] border border-[#E8E1D5] text-sm flex items-center justify-center active:scale-90 transition-transform"
-                      >
-                        {emoji}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                })}
               </div>
-            </>
-          )}
 
-          {activeTab === 'trade' && (
-            <TradeTab
-              room={room}
-              initialSection={tradeInitSection}
-              onProposePartnership={(toPlayerId, tileId, targetShare, customPrice) =>
-                emitAction(
-                  'propose_partnership',
-                  { toPlayerId, tileId, targetShare, customPrice },
-                  'Ortaklık teklifi gönderildi!'
-                )
-              }
-              onProposeSecretSale={(toPlayerId, tileId, price) =>
-                emitAction(
-                  'propose_secret_sale',
-                  { toPlayerId, tileId, price },
-                  'Gizli hisse teklifi sessizce iletildi!'
-                )
-              }
-              onRespondTrade={(offerId, accept) =>
-                emitAction('respond_trade', { offerId, accept })
-              }
-              onRequestLoan={(lenderId, amount) =>
-                emitAction(
-                  'request_loan',
-                  { lenderId, amount },
-                  'Senet talebi gönderildi!'
-                )
-              }
-              onRespondLoan={(loanId, accept) =>
-                emitAction('respond_loan', { loanId, accept })
-              }
-            />
-          )}
-
-          {activeTab === 'properties' && (
-            <PropertiesTab
-              room={room}
-              onSelectTile={(tile) => setSelectedTileId(tile.id)}
-              onBuildHouse={(tileId) => emitAction('build_house', { tileId })}
-              onSellShareBank={(tileId) => emitAction('sell_share_bank', { tileId })}
-            />
-          )}
-
-          {activeTab === 'chat' && (
-            <ChatTab
-              room={room}
-              initialMode={chatInitMode}
-              onSendChat={(text) => emitAction('send_chat', { text })}
-              onSendWhisper={(toPlayerId, text, bribeAmount, pactType) =>
-                emitAction(
-                  'send_whisper',
-                  { toPlayerId, text, bribeAmount, pactType },
-                  pactType ? 'Gizli anlaşma fısıltısı gönderildi!' : 'Fısıltı gönderildi!'
-                )
-              }
-              onRespondPact={(pactId, accept) =>
-                emitAction('respond_pact', { pactId, accept })
-              }
-              onSendReaction={handleSendReaction}
-            />
-          )}
-
-          {activeTab === 'menu' && (
-            <MenuTab
-              room={room}
-              muted={muted}
-              lanIps={lanIps}
-              publicUrl={publicUrl}
-              onToggleMute={handleToggleMute}
-              onLeaveRoom={handleLeaveRoom}
-            />
-          )}
+              {/* Scrollable Tab Body */}
+              <div className="flex-1 min-h-0 overflow-y-auto p-3">
+                {renderSidePanelContent(desktopSideTab)}
+              </div>
+            </div>
+          </div>
         </main>
 
-        {/* BOTTOM NAVIGATION: 5 TABS */}
-        <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-lg bg-white border-t border-[#E8E1D5] px-2 py-1.5 grid grid-cols-5 z-30">
+        {/* BOTTOM NAVIGATION: 5 TABS (Mobile-only, hidden on Desktop >= 1024px) */}
+        <nav className="lg:hidden fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-lg bg-white border-t border-[#E8E1D5] px-2 py-1.5 grid grid-cols-5 z-30">
           {(
             [
               { id: 'map' as NavTab, label: 'Harita', icon: MapIcon, badge: 0 },
