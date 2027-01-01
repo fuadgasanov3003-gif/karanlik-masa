@@ -72,17 +72,17 @@ describe('Karanlık Masa — Stability, Chaos & Full 50-Turn Simulation Tests', 
       { playerId: bot.id, percentage: 50 },
     ];
 
-    // Human has 0M (cannot afford house share), Bot has 1000M
-    host.cash = 0;
+    // Human has 70M (cannot afford 50% house share >= 95M on G8, yet won't accidentally enter Rescue on a 65M card), Bot has 1000M
+    host.cash = 70;
     bot.cash = 1000;
 
     // Advance to Bot's turn
     expect(rollDice(room, host.id, 1).ok).toBe(true);
     expect(endTurn(room, host.id).ok).toBe(true);
 
-    // Bot rolls and MUST cleanly end its turn within <= 4 steps (never stuck retrying failed buildHouse!)
+    // Bot rolls (including possible double bonus rolls) and MUST cleanly end its turn within <= 12 steps (never stuck retrying failed buildHouse!)
     let steps = 0;
-    while (room.players[room.currentTurnIndex].id === bot.id && steps < 6) {
+    while (room.players[room.currentTurnIndex].id === bot.id && steps < 12) {
       expect(runBotStep(room)).toBe(true);
       steps += 1;
     }

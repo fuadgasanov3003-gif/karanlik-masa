@@ -15,6 +15,8 @@ import {
   getPublicStateForPlayer,
   joinRoom,
   payBail,
+  proposeBuyRequest,
+  proposeFullSale,
   proposePartnership,
   proposeSecretSale,
   requestLoan,
@@ -498,5 +500,62 @@ describe('Karanlık Masa — Symmetrical 11x11 (40-Tile) Game Engine', () => {
       steps += 1;
     }
     expect(botRoom.turnNumber).toBe(2);
+  });
+
+  it('supports full-share sales (proposeFullSale) and rival buy requests (proposeBuyRequest) in normal play and during 45s Emergency Rescue', () => {
+    const { room, p0, p1, p2, p3 } = setupFourPlayerGame();
+    // p2 is Realtor!
+
+    // 1. Normal direct buy request: p1 owns Kadıköy (100M); p0 bids 180M to buy it outright!
+    room.tiles[1].owners = [{ playerId: p1.id, percentage: 100 }];
+    const p0Before = p0.cash;
+    const p1Before = p1.cash;
+    const p2Before = p2.cash;
+    expect(proposeBuyRequest(room, p0.id, p1.id, 1, 180).ok).toBe(true);
+    const buyOffer = room.tradeOffers.find((o) => o.type === 'buy_request')!;
+    expect(respondTradeOffer(room, p1.id, buyOffer.id, true).ok).toBe(true);
+    expect(p0.cash).toBe(p0Before - 180);
+    expect(p1.cash).toBe(p1Before + 180);
+    expect(p2.cash).toBe(p2Before + 9); // 5% Realtor commission on 180M!
+    expect(room.tiles[1].owners).toEqual([{ playerId: p0.id, percentage: 100 }]);
+
+    // 2. Emergency Rescue full-share sale at ABOVE face value (saves player where 60% bank refund would fail!)
+    // p3 owns Nişantaşı (tile 24, price 250M; bank 60% would only give 150M). p3 drops to -180M!
+    room.tiles[24].owners = [{ playerId: p3.id, percentage: 100 }];
+    p3.cash = 20;
+    p3.position = 28;
+    // Roll to tile 30 Vergi (-200M) -> cash = -180M -> triggers 45s Emergency Rescue!
+    room.currentTurnIndex = 3;
+    room.turnPhase = 'waiting_roll';
+    expect(rollDice(room, p3.id, 2).ok).toBe(true);
+    expect(room.turnPhase).toBe('rescue');
+    expect(room.rescue?.playerId).toBe(p3.id);
+
+    // p3 offers Nişantaşı (100%) to p1 for 320M (higher than 250M face value!) right during Rescue
+    expect(proposeFullSale(room, p3.id, p1.id, 24, 320).ok).toBe(true);
+    const rescueOffer = room.tradeOffers.find((o) => o.type === 'full_sale')!;
+    const p1BeforeBuy = p1.cash;
+    expect(respondTradeOffer(room, p1.id, rescueOffer.id, true).ok).toBe(true);
+    expect(p1.cash).toBe(p1BeforeBuy - 320);
+    expect(p3.cash).toBe(140); // -180 + 320 = +140M -> SAVED from bankruptcy!
+    expect(room.rescue).toBeNull();
+    expect(room.tiles[24].owners).toEqual([{ playerId: p1.id, percentage: 100 }]);
+
+    // 3. Bot responds immediately to Human's emergency full_sale offer during Human Rescue!
+    const { room: botRoom, host } = createRoom('BOTRESC', 'h1', 'Mert');
+    addBot(botRoom, host.id);
+    startGame(botRoom, host.id, true);
+    const bot = botRoom.players[1];
+    // Bot already owns Moda (3) so it wants Kadıköy (1, 100M) even at 130M!
+    botRoom.tiles[3].owners = [{ playerId: bot.id, percentage: 100 }];
+    botRoom.tiles[1].owners = [{ playerId: host.id, percentage: 100 }];
+    host.cash = 100;
+    host.position = 28;
+    expect(rollDice(botRoom, host.id, 2).ok).toBe(true); // tile 30 Vergi (-200M) -> -100M Rescue!
+    expect(botRoom.rescue?.playerId).toBe(host.id);
+    expect(proposeFullSale(botRoom, host.id, bot.id, 1, 130).ok).toBe(true);
+    expect(runBotStep(botRoom)).toBe(true);
+    expect(host.cash).toBe(30); // -100 + 130 = +30M -> Bot accepted and rescued Human!
+    expect(botRoom.rescue).toBeNull();
   });
 });

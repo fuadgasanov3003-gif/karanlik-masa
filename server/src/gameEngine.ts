@@ -83,7 +83,7 @@ const BAIL_COST = 250;
 const TAX_AMOUNT = 200;
 const BANK_AUCTION_DIVIDEND = 120;
 const DEFAMATION_FINE = 300;
-const RESCUE_DURATION_MS = 30000;
+const RESCUE_DURATION_MS = 45000;
 
 const BOT_NAMES = [
   'Kurnaz Kerem',
@@ -587,7 +587,7 @@ export function checkRescueNeeded(
     };
     pushNews(
       room,
-      `🚨 ${brokePlayer.name} eksiye düştü (${brokePlayer.cash}M)! 30 saniyelik Acil Kurtarma başladı.`,
+      `🚨 ${brokePlayer.name} eksiye düştü (${brokePlayer.cash}M)! 45 saniyelik Acil Kurtarma başladı.`,
       'crisis'
     );
     return true;
@@ -1318,6 +1318,112 @@ export function proposeSecretSale(
   return { ok: true, sound: 'banker' };
 }
 
+/**
+ * Seller offers their ENTIRE holding on a tile to another player at any custom price.
+ * Works BOTH during normal play AND during 45s Emergency Rescue!
+ */
+export function proposeFullSale(
+  room: InternalRoomState,
+  fromPlayerId: string,
+  toPlayerId: string,
+  tileId: number,
+  price: number
+): ActionResult {
+  if (room.status !== 'playing') {
+    return { ok: false, error: 'Oyun aktif değil.' };
+  }
+  if (fromPlayerId === toPlayerId) {
+    return { ok: false, error: 'Kendine satış teklif edemezsin.' };
+  }
+  const from = room.players.find((p) => p.id === fromPlayerId && !p.bankrupt);
+  const to = room.players.find((p) => p.id === toPlayerId && !p.bankrupt);
+  if (!from || !to) return { ok: false, error: 'Oyuncu bulunamadı.' };
+
+  const tile = room.tiles.find((t) => t.id === tileId);
+  if (!tile || (tile.type !== 'district' && tile.type !== 'transit')) {
+    return { ok: false, error: 'Bu kare satılamaz.' };
+  }
+  const myHolding = tile.owners.find((o) => o.playerId === fromPlayerId);
+  if (!myHolding) {
+    return { ok: false, error: 'Bu mülkte hissen bulunmuyor.' };
+  }
+
+  const cleanPrice = Math.max(10, Math.min(5000, Math.round(price)));
+  const offer: TradeOffer = {
+    id: genId('sale'),
+    type: 'full_sale',
+    fromPlayerId,
+    toPlayerId,
+    tileId,
+    offeredShare: myHolding.percentage,
+    price: cleanPrice,
+    createdAt: Date.now(),
+    status: 'pending',
+  };
+  room.tradeOffers.push(offer);
+  pushNews(
+    room,
+    `🏷️ ${from.name}, ${tile.name} (%${myHolding.percentage} hisse) tapusunu ${to.name} oyuncusuna ${cleanPrice}M karşılığında satmayı teklif etti.`,
+    'trade'
+  );
+  return { ok: true, sound: 'pop' };
+}
+
+/**
+ * Buyer offers a custom price to purchase another player's ENTIRE holding on a tile.
+ * Works BOTH during normal play AND during 45s Emergency Rescue!
+ */
+export function proposeBuyRequest(
+  room: InternalRoomState,
+  fromPlayerId: string,
+  toPlayerId: string,
+  tileId: number,
+  price: number
+): ActionResult {
+  if (room.status !== 'playing') {
+    return { ok: false, error: 'Oyun aktif değil.' };
+  }
+  if (fromPlayerId === toPlayerId) {
+    return { ok: false, error: 'Kendi tapuna teklif gönderemezsin.' };
+  }
+  const buyer = room.players.find((p) => p.id === fromPlayerId && !p.bankrupt);
+  const seller = room.players.find((p) => p.id === toPlayerId && !p.bankrupt);
+  if (!buyer || !seller) return { ok: false, error: 'Oyuncu bulunamadı.' };
+
+  const tile = room.tiles.find((t) => t.id === tileId);
+  if (!tile || (tile.type !== 'district' && tile.type !== 'transit')) {
+    return { ok: false, error: 'Bu kare için satın alma teklifi yapılamaz.' };
+  }
+  const targetHolding = tile.owners.find((o) => o.playerId === toPlayerId);
+  if (!targetHolding) {
+    return { ok: false, error: 'Seçilen oyuncunun bu mülkte hissesi yok.' };
+  }
+
+  const cleanPrice = Math.max(10, Math.min(5000, Math.round(price)));
+  if (getSpendingPower(room, buyer) < cleanPrice) {
+    return { ok: false, error: `Bu teklif için yeterli bakiyen yok (${cleanPrice}M).` };
+  }
+
+  const offer: TradeOffer = {
+    id: genId('buyreq'),
+    type: 'buy_request',
+    fromPlayerId,
+    toPlayerId,
+    tileId,
+    offeredShare: targetHolding.percentage,
+    price: cleanPrice,
+    createdAt: Date.now(),
+    status: 'pending',
+  };
+  room.tradeOffers.push(offer);
+  pushNews(
+    room,
+    `💰 ${buyer.name}, ${seller.name} oyuncusunun ${tile.name} (%${targetHolding.percentage} hisse) tapusu için ${cleanPrice}M satın alma teklifi sundu!`,
+    'trade'
+  );
+  return { ok: true, sound: 'pop' };
+}
+
 export function respondTradeOffer(
   room: InternalRoomState,
   playerId: string,
@@ -1339,9 +1445,15 @@ export function respondTradeOffer(
   if (!accept) {
     offer.status = 'rejected';
     if (offer.type !== 'secret_sale' && from && to && tile) {
+      const label =
+        offer.type === 'full_sale'
+          ? 'tam satış teklifini'
+          : offer.type === 'buy_request'
+          ? 'satın alma teklifini'
+          : 'ortaklık teklifini';
       pushNews(
         room,
-        `❌ ${to.name}, ${from.name} oyuncusunun ${tile.name} ortaklık teklifini reddetti.`,
+        `❌ ${to.name}, ${from.name} oyuncusunun ${tile.name} ${label} reddetti.`,
         'trade'
       );
     }
@@ -1407,6 +1519,98 @@ export function respondTradeOffer(
     pushNews(
       room,
       `🤝 ${to.name}, ${from.name} oyuncusundan ${tile.name} için %${offer.offeredShare} hisse (${offer.price}M) aldı!`,
+      'trade'
+    );
+    creditRealtorCommission(room, offer.price, []);
+    checkRescueNeeded(room);
+    return { ok: true, sound: 'cash' };
+  }
+
+  if (offer.type === 'full_sale') {
+    const sellerHolding = tile.owners.find((o) => o.playerId === from.id);
+    if (!sellerHolding) {
+      offer.status = 'expired';
+      return { ok: false, error: 'Satıcının bu mülkte hissesi kalmadı.' };
+    }
+    if (getSpendingPower(room, to) < offer.price) {
+      return { ok: false, error: `Yetersiz bakiye (${offer.price}M gerekli).` };
+    }
+
+    spendFromPlayer(room, to, offer.price);
+    from.cash += offer.price;
+    const pct = sellerHolding.percentage;
+    tile.owners = tile.owners.filter((o) => o.playerId !== from.id);
+    const existingBuyer = tile.owners.find((o) => o.playerId === to.id);
+    if (existingBuyer) {
+      existingBuyer.percentage += pct;
+    } else {
+      tile.owners.push({ playerId: to.id, percentage: pct });
+    }
+    offer.status = 'accepted';
+
+    // Expire any other pending offers involving the seller's now-transferred share on this tile
+    for (const other of room.tradeOffers) {
+      if (
+        other.id !== offer.id &&
+        other.status === 'pending' &&
+        other.tileId === tile.id &&
+        ((other.type !== 'buy_request' && other.fromPlayerId === from.id) ||
+          (other.type === 'buy_request' && other.toPlayerId === from.id))
+      ) {
+        other.status = 'expired';
+      }
+    }
+
+    pushNews(
+      room,
+      `🏷️ ${to.name}, ${from.name} oyuncusundan ${tile.name} (%${pct} hisse) tapusunu ${offer.price}M karşılığında tamamen satın aldı!`,
+      'trade'
+    );
+    creditRealtorCommission(room, offer.price, []);
+    checkRescueNeeded(room);
+    return { ok: true, sound: 'cash' };
+  }
+
+  if (offer.type === 'buy_request') {
+    // from = Buyer, to = Seller (Owner)
+    const sellerHolding = tile.owners.find((o) => o.playerId === to.id);
+    if (!sellerHolding) {
+      offer.status = 'expired';
+      return { ok: false, error: 'Bu mülkte artık hissen kalmadı.' };
+    }
+    if (getSpendingPower(room, from) < offer.price) {
+      offer.status = 'expired';
+      return { ok: false, error: `Alıcının (${from.name}) bakiyesi artık yetersiz.` };
+    }
+
+    spendFromPlayer(room, from, offer.price);
+    to.cash += offer.price;
+    const pct = sellerHolding.percentage;
+    tile.owners = tile.owners.filter((o) => o.playerId !== to.id);
+    const existingBuyer = tile.owners.find((o) => o.playerId === from.id);
+    if (existingBuyer) {
+      existingBuyer.percentage += pct;
+    } else {
+      tile.owners.push({ playerId: from.id, percentage: pct });
+    }
+    offer.status = 'accepted';
+
+    // Expire any other pending offers involving the seller's now-transferred share on this tile
+    for (const other of room.tradeOffers) {
+      if (
+        other.id !== offer.id &&
+        other.status === 'pending' &&
+        other.tileId === tile.id &&
+        ((other.type !== 'buy_request' && other.fromPlayerId === to.id) ||
+          (other.type === 'buy_request' && other.toPlayerId === to.id))
+      ) {
+        other.status = 'expired';
+      }
+    }
+
+    pushNews(
+      room,
+      `💰 ${from.name}, ${to.name} oyuncusunun ${tile.name} (%${pct} hisse) tapusunu ${offer.price}M karşılığında satın aldı!`,
       'trade'
     );
     creditRealtorCommission(room, offer.price, []);
@@ -2538,7 +2742,77 @@ export function finishGame(room: InternalRoomState): void {
 export function runBotStep(room: InternalRoomState): boolean {
   if (room.status !== 'playing') return false;
 
-  // 1. Handle bot in emergency rescue
+  // 1. Always let Bots respond promptly to pending trade offers or loan requests (including during Human Emergency Rescue!)
+  const pendingBotOffer = room.tradeOffers.find((o) => {
+    if (o.status !== 'pending') return false;
+    const target = room.players.find((p) => p.id === o.toPlayerId);
+    return target?.isBot && !target.bankrupt;
+  });
+  if (pendingBotOffer) {
+    const bot = room.players.find((p) => p.id === pendingBotOffer.toPlayerId)!;
+    const tile = room.tiles.find((t) => t.id === pendingBotOffer.tileId);
+    const builtValue =
+      tile && tile.houseCost
+        ? tile.houses === MAX_BUILDING_LEVEL
+          ? 4 * tile.houseCost + getHotelCost(tile)
+          : tile.houses * tile.houseCost
+        : 0;
+    const fairValue = tile?.price
+      ? Math.round(((tile.price + builtValue) * pendingBotOffer.offeredShare) / 100)
+      : 100;
+
+    let shouldAccept = false;
+    if (pendingBotOffer.type === 'full_sale') {
+      const botOwnsSameColor =
+        tile?.colorGroup !== undefined &&
+        room.tiles.some(
+          (t) =>
+            t.id !== tile.id &&
+            t.colorGroup === tile.colorGroup &&
+            t.owners.some((o) => o.playerId === bot.id)
+        );
+      const maxWilling = Math.round(fairValue * (botOwnsSameColor ? 1.45 : 1.15));
+      shouldAccept =
+        bot.cash >= pendingBotOffer.price + 150 && pendingBotOffer.price <= maxWilling;
+    } else if (pendingBotOffer.type === 'buy_request') {
+      const hasMonopolyOrHouses =
+        tile &&
+        (tile.houses > 0 || canBuildHouseOnTile(tile, room.tiles, bot.id).allowed);
+      const minAccept = hasMonopolyOrHouses
+        ? Math.round(fairValue * 1.85)
+        : bot.cash < 250
+        ? Math.round(fairValue * 1.05)
+        : Math.round(fairValue * 1.35);
+      shouldAccept = pendingBotOffer.price >= minAccept;
+    } else {
+      shouldAccept =
+        bot.cash >= pendingBotOffer.price + 100 &&
+        pendingBotOffer.price <= Math.round(fairValue * 1.25);
+    }
+
+    const res = respondTradeOffer(room, bot.id, pendingBotOffer.id, shouldAccept);
+    if (!res.ok) {
+      pendingBotOffer.status = 'rejected';
+    }
+    return true;
+  }
+
+  const pendingBotLoan = room.loans.find((l) => {
+    if (l.status !== 'pending') return false;
+    const lender = room.players.find((p) => p.id === l.lenderId);
+    return lender?.isBot && !lender.bankrupt;
+  });
+  if (pendingBotLoan) {
+    const bot = room.players.find((p) => p.id === pendingBotLoan.lenderId)!;
+    const canLend = bot.cash >= pendingBotLoan.principal + 220;
+    const res = respondLoan(room, bot.id, pendingBotLoan.id, canLend);
+    if (!res.ok) {
+      pendingBotLoan.status = 'rejected';
+    }
+    return true;
+  }
+
+  // 2. Handle bot in emergency rescue
   if (room.rescue) {
     const rescuePlayer = room.players.find((p) => p.id === room.rescue!.playerId);
     if (rescuePlayer?.isBot) {
@@ -2558,44 +2832,6 @@ export function runBotStep(room: InternalRoomState): boolean {
       return true;
     }
     return false;
-  }
-
-  // 2. Respond to pending trade offers or loan requests addressed to any bot
-  const pendingBotOffer = room.tradeOffers.find((o) => {
-    if (o.status !== 'pending') return false;
-    const target = room.players.find((p) => p.id === o.toPlayerId);
-    return target?.isBot && !target.bankrupt;
-  });
-  if (pendingBotOffer) {
-    const bot = room.players.find((p) => p.id === pendingBotOffer.toPlayerId)!;
-    const tile = room.tiles.find((t) => t.id === pendingBotOffer.tileId);
-    const fairValue = tile?.price
-      ? Math.round((tile.price * pendingBotOffer.offeredShare) / 100)
-      : 100;
-    const shouldAccept =
-      bot.cash >= pendingBotOffer.price + 100 &&
-      pendingBotOffer.price <= Math.round(fairValue * 1.25);
-    const res = respondTradeOffer(room, bot.id, pendingBotOffer.id, shouldAccept);
-    if (!res.ok) {
-      // Fallback: reject/expire impossible offer so bot never loops on it
-      pendingBotOffer.status = 'rejected';
-    }
-    return true;
-  }
-
-  const pendingBotLoan = room.loans.find((l) => {
-    if (l.status !== 'pending') return false;
-    const lender = room.players.find((p) => p.id === l.lenderId);
-    return lender?.isBot && !lender.bankrupt;
-  });
-  if (pendingBotLoan) {
-    const bot = room.players.find((p) => p.id === pendingBotLoan.lenderId)!;
-    const canLend = bot.cash >= pendingBotLoan.principal + 220;
-    const res = respondLoan(room, bot.id, pendingBotLoan.id, canLend);
-    if (!res.ok) {
-      pendingBotLoan.status = 'rejected';
-    }
-    return true;
   }
 
   // 3. Current turn bot logic

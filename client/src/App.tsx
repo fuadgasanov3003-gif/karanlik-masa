@@ -691,6 +691,20 @@ export default function App() {
               'Gizli hisse teklifi sessizce iletildi!'
             )
           }
+          onProposeFullSale={(toPlayerId, tileId, price) =>
+            emitAction(
+              'propose_full_sale',
+              { toPlayerId, tileId, price },
+              'Tam tapu satış teklifi gönderildi!'
+            )
+          }
+          onProposeBuyRequest={(toPlayerId, tileId, price) =>
+            emitAction(
+              'propose_buy_request',
+              { toPlayerId, tileId, price },
+              'Satın alma teklifi gönderildi!'
+            )
+          }
           onRespondTrade={(offerId, accept) =>
             emitAction('respond_trade', { offerId, accept })
           }
@@ -1370,6 +1384,20 @@ export default function App() {
                 'Gizli hisse teklifi gönderildi!'
               )
             }
+            onProposeFullSale={(toPlayerId, tileId, price) =>
+              emitAction(
+                'propose_full_sale',
+                { toPlayerId, tileId, price },
+                'Tam tapu satış teklifi gönderildi!'
+              )
+            }
+            onProposeBuyRequest={(toPlayerId, tileId, price) =>
+              emitAction(
+                'propose_buy_request',
+                { toPlayerId, tileId, price },
+                'Satın alma teklifi gönderildi!'
+              )
+            }
             onSellHouse={(tileId) => emitAction('sell_house', { tileId })}
             onSellShareBank={(tileId) => emitAction('sell_share_bank', { tileId })}
           />
@@ -1433,6 +1461,26 @@ export default function App() {
             onSellShareBank={(tileId) => emitAction('sell_share_bank', { tileId })}
             onRequestLoan={(lenderId, amount) =>
               emitAction('request_loan', { lenderId, amount }, 'Acil borç talebi yollandı!')
+            }
+            onRespondLoan={(loanId, accept) =>
+              emitAction('respond_loan', { loanId, accept })
+            }
+            onProposeFullSale={(toPlayerId, tileId, price) =>
+              emitAction(
+                'propose_full_sale',
+                { toPlayerId, tileId, price },
+                'Acil tapu satış teklifi gönderildi!'
+              )
+            }
+            onProposeBuyRequest={(toPlayerId, tileId, price) =>
+              emitAction(
+                'propose_buy_request',
+                { toPlayerId, tileId, price },
+                'Acil satın alma teklifi gönderildi!'
+              )
+            }
+            onRespondTrade={(offerId, accept) =>
+              emitAction('respond_trade', { offerId, accept })
             }
             onDeclareBankruptcy={() => emitAction('declare_bankruptcy')}
           />

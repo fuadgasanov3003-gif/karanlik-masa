@@ -21,6 +21,8 @@ import {
   genId,
   joinRoom,
   payBail,
+  proposeBuyRequest,
+  proposeFullSale,
   proposePartnership,
   proposeSecretSale,
   removeBot,
@@ -345,6 +347,40 @@ io.on('connection', (socket) => {
       withRoom(
         (room, pid) =>
           proposeSecretSale(
+            room,
+            pid,
+            String(payload?.toPlayerId || ''),
+            Number(payload?.tileId),
+            Number(payload?.price)
+          ),
+        ack
+      );
+    }
+  );
+
+  socket.on(
+    'propose_full_sale',
+    (payload: { toPlayerId?: string; tileId?: number; price?: number } | undefined, ack) => {
+      withRoom(
+        (room, pid) =>
+          proposeFullSale(
+            room,
+            pid,
+            String(payload?.toPlayerId || ''),
+            Number(payload?.tileId),
+            Number(payload?.price)
+          ),
+        ack
+      );
+    }
+  );
+
+  socket.on(
+    'propose_buy_request',
+    (payload: { toPlayerId?: string; tileId?: number; price?: number } | undefined, ack) => {
+      withRoom(
+        (room, pid) =>
+          proposeBuyRequest(
             room,
             pid,
             String(payload?.toPlayerId || ''),

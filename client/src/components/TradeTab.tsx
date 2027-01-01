@@ -12,6 +12,8 @@ interface TradeTabProps {
     customPrice?: number
   ) => void;
   onProposeSecretSale: (toPlayerId: string, tileId: number, price: number) => void;
+  onProposeFullSale: (toPlayerId: string, tileId: number, price: number) => void;
+  onProposeBuyRequest: (toPlayerId: string, tileId: number, price: number) => void;
   onRespondTrade: (offerId: string, accept: boolean) => void;
   onRequestLoan: (lenderId: string, amount: number) => void;
   onRespondLoan: (loanId: string, accept: boolean) => void;
@@ -22,6 +24,8 @@ export const TradeTab: React.FC<TradeTabProps> = ({
   initialSection = 'offers',
   onProposePartnership,
   onProposeSecretSale,
+  onProposeFullSale,
+  onProposeBuyRequest,
   onRespondTrade,
   onRequestLoan,
   onRespondLoan,
@@ -33,6 +37,14 @@ export const TradeTab: React.FC<TradeTabProps> = ({
 
   const myOwnedTiles = room.tiles.filter((t) =>
     t.owners.some((o) => o.playerId === room.myPlayerId && o.percentage > 10)
+  );
+  const myAnyOwnedTiles = room.tiles.filter((t) =>
+    t.owners.some((o) => o.playerId === room.myPlayerId)
+  );
+  const rivalOwnedTiles = room.tiles.filter(
+    (t) =>
+      (t.type === 'district' || t.type === 'transit') &&
+      t.owners.some((o) => o.playerId !== room.myPlayerId)
   );
   const standingUnownedTile =
     isMyTurn &&
@@ -57,8 +69,9 @@ export const TradeTab: React.FC<TradeTabProps> = ({
       t.owners.some((o) => o.playerId === room.myPlayerId)
   );
 
-  // Partnership form state
+  // Partnership & Direct Buy/Sell form state
   const [section, setSection] = useState<'offers' | 'partner' | 'secret' | 'loan'>(initialSection);
+  const [dealSubMode, setDealSubMode] = useState<'partner' | 'full_sale' | 'buy_request'>('partner');
   const [selectedTileId, setSelectedTileId] = useState<number>(
     partnerCandidateTiles[0]?.id ?? -1
   );
@@ -181,52 +194,75 @@ export const TradeTab: React.FC<TradeTabProps> = ({
             </div>
           ) : null}
 
-          {incomingOffers.map((offer) => (
-            <div
-              key={offer.id}
-              className={`rounded-2xl p-3.5 border shadow-xs space-y-2.5 ${
-                offer.type === 'secret_sale'
-                  ? 'bg-[#FCECEC]/70 border-[#F2CACA]'
-                  : 'bg-white border-[#E8E1D5]'
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-extrabold text-[#2C3531]">
-                  {offer.type === 'secret_sale'
-                    ? '🗡️ GİZLİ HİSSE TEKLİFİ'
-                    : offer.type === 'partnership_buy'
-                    ? '🤝 Ortak Alım Teklifi'
-                    : '🤝 Hisse Ortaklığı Teklifi'}
-                </span>
-                <span className="text-xs font-extrabold text-[#5F8575]">
-                  {offer.price}M
-                </span>
+          {incomingOffers.map((offer) => {
+            const isBuyReq = offer.type === 'buy_request';
+            const myPower = (me?.cash || 0) + (room.bankerSecret?.stash || 0);
+            const acceptDisabled = !isBuyReq && myPower < offer.price;
+
+            return (
+              <div
+                key={offer.id}
+                className={`rounded-2xl p-3.5 border shadow-xs space-y-2.5 ${
+                  offer.type === 'secret_sale'
+                    ? 'bg-[#FCECEC]/70 border-[#F2CACA]'
+                    : isBuyReq
+                    ? 'bg-[#FBF3E4]/75 border-[#EEDAB8]'
+                    : 'bg-white border-[#E8E1D5]'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-extrabold text-[#2C3531]">
+                    {offer.type === 'secret_sale'
+                      ? '🗡️ GİZLİ HİSSE TEKLİFİ'
+                      : offer.type === 'full_sale'
+                      ? '🏷️ Tam Tapu / Hisse Satış Teklifi'
+                      : isBuyReq
+                      ? '💰 Tapu Satın Alma Teklifi'
+                      : offer.type === 'partnership_buy'
+                      ? '🤝 Ortak Alım Teklifi'
+                      : '🤝 Hisse Ortaklığı Teklifi'}
+                  </span>
+                  <span className="text-xs font-extrabold text-[#5F8575]">
+                    {offer.price}M
+                  </span>
+                </div>
+                <p className="text-xs text-[#5E6A64]">
+                  {isBuyReq ? (
+                    <>
+                      <strong>{getPlayerName(offer.fromPlayerId)}</strong>, senin{' '}
+                      <strong>{getTileName(offer.tileId)}</strong> (%{offer.offeredShare}) tapunu{' '}
+                      <strong>{offer.price}M</strong> karşılığında tamamen satın almak istiyor!
+                    </>
+                  ) : (
+                    <>
+                      <strong>{getPlayerName(offer.fromPlayerId)}</strong>,{' '}
+                      <strong>{getTileName(offer.tileId)}</strong> mülkünün{' '}
+                      <strong>%{offer.offeredShare}</strong> hissesini sana{' '}
+                      <strong>{offer.price}M</strong> karşılığında teklif ediyor.
+                    </>
+                  )}
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onRespondTrade(offer.id, false)}
+                    className="py-2 rounded-xl bg-[#FAF7F2] text-[#D96B6B] text-xs font-bold flex items-center justify-center gap-1"
+                  >
+                    <X className="w-3.5 h-3.5" /> Reddet
+                  </button>
+                  <button
+                    type="button"
+                    disabled={acceptDisabled}
+                    onClick={() => onRespondTrade(offer.id, true)}
+                    className="py-2 rounded-xl bg-[#5F8575] disabled:opacity-40 text-white text-xs font-bold flex items-center justify-center gap-1"
+                  >
+                    <Check className="w-3.5 h-3.5" />{' '}
+                    {isBuyReq ? `Sat (+${offer.price}M)` : 'Kabul Et'}
+                  </button>
+                </div>
               </div>
-              <p className="text-xs text-[#5E6A64]">
-                <strong>{getPlayerName(offer.fromPlayerId)}</strong>,{' '}
-                <strong>{getTileName(offer.tileId)}</strong> mülkünün{' '}
-                <strong>%{offer.offeredShare}</strong> hissesini sana{' '}
-                <strong>{offer.price}M</strong> karşılığında teklif ediyor.
-              </p>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => onRespondTrade(offer.id, false)}
-                  className="py-2 rounded-xl bg-[#FAF7F2] text-[#D96B6B] text-xs font-bold flex items-center justify-center gap-1"
-                >
-                  <X className="w-3.5 h-3.5" /> Reddet
-                </button>
-                <button
-                  type="button"
-                  disabled={(me?.cash || 0) < offer.price}
-                  onClick={() => onRespondTrade(offer.id, true)}
-                  className="py-2 rounded-xl bg-[#5F8575] disabled:opacity-40 text-white text-xs font-bold flex items-center justify-center gap-1"
-                >
-                  <Check className="w-3.5 h-3.5" /> Kabul Et
-                </button>
-              </div>
-            </div>
-          ))}
+            );
+          })}
 
           {incomingLoans.map((loan) => (
             <div
@@ -277,7 +313,13 @@ export const TradeTab: React.FC<TradeTabProps> = ({
                   className="text-xs text-[#5E6A64] flex items-center justify-between p-2 rounded-xl bg-[#FAF7F2]"
                 >
                   <span>
-                    {o.type === 'secret_sale' ? '🗡️ ' : '🤝 '}
+                    {o.type === 'secret_sale'
+                      ? '🗡️ '
+                      : o.type === 'full_sale'
+                      ? '🏷️ '
+                      : o.type === 'buy_request'
+                      ? '💰 '
+                      : '🤝 '}
                     {getTileName(o.tileId)} (%{o.offeredShare}) → {getPlayerName(o.toPlayerId)}
                   </span>
                   <span className="font-bold text-[#D4A359]">{o.price}M</span>
@@ -315,14 +357,218 @@ export const TradeTab: React.FC<TradeTabProps> = ({
         </div>
       )}
 
-      {/* SECTION 2: Propose Partnership on Standing Unowned OR Owned Property */}
+      {/* SECTION 2: Partnership OR Direct Full Tapu Buy/Sell */}
       {section === 'partner' && (
         <div className="bg-white rounded-2xl p-4 border border-[#E8E1D5] space-y-3">
-          <div className="text-sm font-extrabold text-[#2C3531] flex items-center gap-1.5">
-            <Handshake className="w-4 h-4 text-[#D4A359]" />
-            Ortaklık Teklif Et
+          {/* 3-way sub-mode pill: Ortaklık | Tapumu Sat | Tapu İste */}
+          <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#FAF7F2] border border-[#EDE6DA]">
+            {(
+              [
+                { id: 'partner', label: '🤝 Ortaklık' },
+                { id: 'full_sale', label: '🏷️ Tapumu Sat' },
+                { id: 'buy_request', label: '💰 Tapu İste' },
+              ] as const
+            ).map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => {
+                  setDealSubMode(m.id);
+                  if (m.id === 'full_sale' && myAnyOwnedTiles.length > 0) {
+                    const t = myAnyOwnedTiles[0];
+                    setSelectedTileId(t.id);
+                    setOfferPrice(t.price ? Math.round(t.price * 1.15) : 150);
+                  } else if (m.id === 'buy_request' && rivalOwnedTiles.length > 0) {
+                    const t = rivalOwnedTiles[0];
+                    setSelectedTileId(t.id);
+                    setOfferPrice(t.price ? Math.round(t.price * 1.25) : 200);
+                  }
+                }}
+                className={`py-1.5 rounded-lg text-[10.5px] font-extrabold transition-colors ${
+                  dealSubMode === m.id
+                    ? 'bg-white text-[#2C3531] shadow-xs'
+                    : 'text-[#6B7671]'
+                }`}
+              >
+                {m.label}
+              </button>
+            ))}
           </div>
-          {partnerCandidateTiles.length === 0 ? (
+
+          {dealSubMode === 'full_sale' ? (
+            myAnyOwnedTiles.length === 0 ? (
+              <p className="text-xs text-[#6B7671]">
+                Satabileceğin bir tapu veya hissen henüz yok.
+              </p>
+            ) : (
+              (() => {
+                const activeTile =
+                  myAnyOwnedTiles.find((t) => t.id === selectedTileId) || myAnyOwnedTiles[0];
+                const myShare =
+                  activeTile.owners.find((o) => o.playerId === room.myPlayerId)?.percentage || 100;
+                return (
+                  <>
+                    <p className="text-[11px] text-[#6B7671]">
+                      Tapudaki tüm hisseni (%{myShare}) istediğin fiyattan başka bir oyuncuya tamamen devret.
+                    </p>
+                    <div>
+                      <label className="text-[11px] font-bold text-[#5E6A64]">Satılacak Mülk</label>
+                      <select
+                        value={activeTile.id}
+                        onChange={(e) => {
+                          const nextId = Number(e.target.value);
+                          setSelectedTileId(nextId);
+                          const t = myAnyOwnedTiles.find((x) => x.id === nextId);
+                          if (t?.price) setOfferPrice(Math.round(t.price * 1.15));
+                        }}
+                        className="w-full mt-1 px-3 py-2 rounded-xl bg-[#FAF7F2] border border-[#E3DACB] text-xs font-bold"
+                      >
+                        {myAnyOwnedTiles.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.name} (Hissen: %
+                            {t.owners.find((o) => o.playerId === room.myPlayerId)?.percentage} • Değer {t.price}M)
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-bold text-[#5E6A64]">Alıcı Oyuncu</label>
+                      <select
+                        value={targetId}
+                        onChange={(e) => setTargetId(e.target.value)}
+                        className="w-full mt-1 px-3 py-2 rounded-xl bg-[#FAF7F2] border border-[#E3DACB] text-xs font-bold"
+                      >
+                        {others.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.avatar} {p.name} ({p.cash}M)
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-bold text-[#5E6A64]">
+                        İstediğin Fiyat (M)
+                      </label>
+                      <input
+                        type="number"
+                        min={10}
+                        max={5000}
+                        value={offerPrice}
+                        onChange={(e) => setOfferPrice(Number(e.target.value))}
+                        className="w-full mt-1 px-3 py-2 rounded-xl bg-[#FAF7F2] border border-[#E3DACB] text-xs font-bold"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      disabled={!targetId}
+                      onClick={() => {
+                        onProposeFullSale(targetId, activeTile.id, offerPrice);
+                        setSection('offers');
+                      }}
+                      className="w-full py-2.5 rounded-xl bg-[#5F8575] hover:bg-[#4B6B5E] text-white text-xs font-extrabold"
+                    >
+                      Tam Satış Teklifi Gönder ({offerPrice}M)
+                    </button>
+                  </>
+                );
+              })()
+            )
+          ) : dealSubMode === 'buy_request' ? (
+            rivalOwnedTiles.length === 0 ? (
+              <p className="text-xs text-[#6B7671]">
+                Diğer oyuncuların sahip olduğu bir tapu henüz yok.
+              </p>
+            ) : (
+              (() => {
+                const activeTile =
+                  rivalOwnedTiles.find((t) => t.id === selectedTileId) || rivalOwnedTiles[0];
+                const ownersOfTile = activeTile.owners
+                  .filter((o) => o.playerId !== room.myPlayerId)
+                  .map((o) => ({
+                    holding: o,
+                    player: room.players.find((p) => p.id === o.playerId && !p.bankrupt),
+                  }))
+                  .filter((x) => Boolean(x.player));
+                const chosenSeller = ownersOfTile.some((x) => x.player?.id === targetId)
+                  ? targetId
+                  : ownersOfTile[0]?.player?.id || '';
+
+                return (
+                  <>
+                    <p className="text-[11px] text-[#6B7671]">
+                      Ortak olmak istemeyen bir rakibin tapusuna doğrudan satın alma teklifi gönder!
+                    </p>
+                    <div>
+                      <label className="text-[11px] font-bold text-[#5E6A64]">İstediğin Mülk</label>
+                      <select
+                        value={activeTile.id}
+                        onChange={(e) => {
+                          const nextId = Number(e.target.value);
+                          setSelectedTileId(nextId);
+                          const t = rivalOwnedTiles.find((x) => x.id === nextId);
+                          if (t?.price) setOfferPrice(Math.round(t.price * 1.25));
+                        }}
+                        className="w-full mt-1 px-3 py-2 rounded-xl bg-[#FAF7F2] border border-[#E3DACB] text-xs font-bold"
+                      >
+                        {rivalOwnedTiles.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.name} (Değer {t.price}M)
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-bold text-[#5E6A64]">Tapu Sahibi</label>
+                      <select
+                        value={chosenSeller}
+                        onChange={(e) => setTargetId(e.target.value)}
+                        className="w-full mt-1 px-3 py-2 rounded-xl bg-[#FAF7F2] border border-[#E3DACB] text-xs font-bold"
+                      >
+                        {ownersOfTile.map((x) => (
+                          <option key={x.player!.id} value={x.player!.id}>
+                            {x.player!.avatar} {x.player!.name} (%{x.holding.percentage} hisse)
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-bold text-[#5E6A64]">
+                        Teklif Ettiğin Tutar (M)
+                      </label>
+                      <input
+                        type="number"
+                        min={10}
+                        max={5000}
+                        value={offerPrice}
+                        onChange={(e) => setOfferPrice(Number(e.target.value))}
+                        className="w-full mt-1 px-3 py-2 rounded-xl bg-[#FAF7F2] border border-[#E3DACB] text-xs font-bold"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      disabled={
+                        !chosenSeller ||
+                        (me?.cash || 0) + (room.bankerSecret?.stash || 0) < offerPrice
+                      }
+                      onClick={() => {
+                        onProposeBuyRequest(chosenSeller, activeTile.id, offerPrice);
+                        setSection('offers');
+                      }}
+                      className="w-full py-2.5 rounded-xl bg-[#D4A359] hover:bg-[#B8873D] disabled:opacity-40 text-white text-xs font-extrabold"
+                    >
+                      Satın Alma Teklifi Gönder ({offerPrice}M)
+                    </button>
+                  </>
+                );
+              })()
+            )
+          ) : (
+            <>
+              <div className="text-sm font-extrabold text-[#2C3531] flex items-center gap-1.5">
+                <Handshake className="w-4 h-4 text-[#D4A359]" />
+                Ortaklık Teklif Et
+              </div>
+              {partnerCandidateTiles.length === 0 ? (
             <p className="text-xs text-[#6B7671]">
               Ortaklık teklif edebilmek için önce bir mülk satın almalı veya sahipsiz bir semtin üzerinde durmalısın.
             </p>
@@ -443,6 +689,8 @@ export const TradeTab: React.FC<TradeTabProps> = ({
                 </>
               );
             })()
+          )}
+            </>
           )}
         </div>
       )}

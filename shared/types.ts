@@ -85,12 +85,17 @@ export interface SecretPact {
 
 export interface TradeOffer {
   id: string;
-  type: 'partnership_buy' | 'partnership_existing' | 'secret_sale';
+  type:
+    | 'partnership_buy'
+    | 'partnership_existing'
+    | 'secret_sale'
+    | 'full_sale'
+    | 'buy_request';
   fromPlayerId: string;
   toPlayerId: string;
   tileId: number;
-  offeredShare: number; // percentage for the target (for partnership_buy/existing) or share sold (for secret_sale)
-  price: number; // amount target pays (for existing/secret_sale) or target's share cost (for partnership_buy)
+  offeredShare: number; // percentage for the target (partnership) or seller's full share (secret_sale/full_sale/buy_request)
+  price: number; // amount buyer pays
   createdAt: number;
   status: 'pending' | 'accepted' | 'rejected' | 'expired';
 }

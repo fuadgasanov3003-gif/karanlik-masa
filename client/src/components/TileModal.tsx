@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, Home, Handshake, EyeOff, ShoppingBag, Banknote, Lock } from 'lucide-react';
+import { X, Home, Handshake, EyeOff, ShoppingBag, Banknote, Lock, Tag, Coins } from 'lucide-react';
 import {
   calculateTileRent,
   canBuildHouseOnTile,
@@ -23,6 +23,8 @@ interface TileModalProps {
     customPrice?: number
   ) => void;
   onProposeSecretSale: (toPlayerId: string, tileId: number, price: number) => void;
+  onProposeFullSale: (toPlayerId: string, tileId: number, price: number) => void;
+  onProposeBuyRequest: (toPlayerId: string, tileId: number, price: number) => void;
   onSellHouse: (tileId: number) => void;
   onSellShareBank: (tileId: number) => void;
 }
@@ -35,6 +37,8 @@ export const TileModal: React.FC<TileModalProps> = ({
   onBuildHouse,
   onProposePartnership,
   onProposeSecretSale,
+  onProposeFullSale,
+  onProposeBuyRequest,
   onSellHouse,
   onSellShareBank,
 }) => {
@@ -48,8 +52,17 @@ export const TileModal: React.FC<TileModalProps> = ({
   const thirdPartyPlayers = otherActivePlayers.filter(
     (p) => !tile.owners.some((o) => o.playerId === p.id)
   );
+  const rivalOwners = tile.owners
+    .filter((o) => o.playerId !== room.myPlayerId)
+    .map((o) => ({
+      holding: o,
+      player: room.players.find((p) => p.id === o.playerId && !p.bankrupt),
+    }))
+    .filter((x) => Boolean(x.player));
 
-  const [subMode, setSubMode] = useState<'none' | 'partner' | 'secret'>('none');
+  const [subMode, setSubMode] = useState<
+    'none' | 'partner' | 'secret' | 'full_sale' | 'buy_request'
+  >('none');
   const [targetId, setTargetId] = useState(otherActivePlayers[0]?.id || '');
   const [sharePct, setSharePct] = useState(50);
   const [customPrice, setCustomPrice] = useState(
@@ -96,6 +109,10 @@ export const TileModal: React.FC<TileModalProps> = ({
 
   const canSecretSell =
     Boolean(myHolding) && tile.owners.length >= 2 && thirdPartyPlayers.length > 0;
+
+  const canFullSell = Boolean(myHolding) && otherActivePlayers.length > 0;
+  const canBuyFromRival =
+    (tile.type === 'district' || tile.type === 'transit') && rivalOwners.length > 0;
 
   return (
     <div className="fixed inset-0 z-50 bg-[#2C3531]/45 backdrop-blur-xs flex items-end sm:items-center justify-center p-3">
@@ -457,6 +474,133 @@ export const TileModal: React.FC<TileModalProps> = ({
                 </div>
               )}
 
+              {/* Sub-form: Full Share Sale to Player */}
+              {subMode === 'full_sale' && myHolding && otherActivePlayers.length > 0 && (
+                <div className="p-3 rounded-xl bg-[#EBF2EE] border border-[#C8DED2] space-y-2.5">
+                  <div className="text-xs font-extrabold text-[#3B5B4E]">
+                    🏷️ Tapunu / Hisseni Oyuncuya Tamamen Sat (%{myHolding.percentage})
+                  </div>
+                  <p className="text-[11px] text-[#4B6B5E]">
+                    Bu tapudaki tüm hisseni istediğin bir oyuncuya kendi belirlediğin fiyattan devretmek için teklif yolla.
+                  </p>
+                  <select
+                    value={
+                      otherActivePlayers.some((p) => p.id === targetId)
+                        ? targetId
+                        : otherActivePlayers[0].id
+                    }
+                    onChange={(e) => setTargetId(e.target.value)}
+                    className="w-full px-2.5 py-2 rounded-lg bg-white border border-[#C8DED2] text-xs font-bold"
+                  >
+                    {otherActivePlayers.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.avatar} {p.name} ({p.cash}M)
+                      </option>
+                    ))}
+                  </select>
+                  <div>
+                    <label className="text-[11px] font-semibold text-[#3B5B4E]">
+                      İstediğin Satış Fiyatı (M)
+                    </label>
+                    <input
+                      type="number"
+                      min={10}
+                      max={5000}
+                      value={customPrice}
+                      onChange={(e) => setCustomPrice(Number(e.target.value))}
+                      className="w-full mt-1 px-2.5 py-1.5 rounded-lg bg-white border border-[#C8DED2] text-xs font-bold"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setSubMode('none')}
+                      className="py-2 rounded-lg bg-white text-xs font-bold text-[#6B7671]"
+                    >
+                      İptal
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const buyer = otherActivePlayers.some((p) => p.id === targetId)
+                          ? targetId
+                          : otherActivePlayers[0].id;
+                        onProposeFullSale(buyer, tile.id, customPrice);
+                        onClose();
+                      }}
+                      className="py-2 rounded-lg bg-[#5F8575] text-white text-xs font-bold"
+                    >
+                      Satış Teklifi Gönder
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Sub-form: Direct Buy Offer to Rival Owner */}
+              {subMode === 'buy_request' && rivalOwners.length > 0 && (
+                <div className="p-3 rounded-xl bg-[#FBF3E4]/85 border border-[#EEDAB8] space-y-2.5">
+                  <div className="text-xs font-extrabold text-[#8A6120]">
+                    💰 Satın Alma Teklifi Gönder
+                  </div>
+                  <p className="text-[11px] text-[#6E5120]">
+                    Ortak olmak istemeyen bir rakibe, tapusunu tamamen satın almak için cazip bir fiyat teklif et!
+                  </p>
+                  <select
+                    value={
+                      rivalOwners.some((r) => r.player?.id === targetId)
+                        ? targetId
+                        : rivalOwners[0].player!.id
+                    }
+                    onChange={(e) => setTargetId(e.target.value)}
+                    className="w-full px-2.5 py-2 rounded-lg bg-white border border-[#EEDAB8] text-xs font-bold"
+                  >
+                    {rivalOwners.map((r) => (
+                      <option key={r.player!.id} value={r.player!.id}>
+                        {r.player!.avatar} {r.player!.name} (%{r.holding.percentage} hisse)
+                      </option>
+                    ))}
+                  </select>
+                  <div>
+                    <label className="text-[11px] font-semibold text-[#8A6120]">
+                      Teklif Ettiğin Tutar (M)
+                    </label>
+                    <input
+                      type="number"
+                      min={10}
+                      max={5000}
+                      value={customPrice}
+                      onChange={(e) => setCustomPrice(Number(e.target.value))}
+                      className="w-full mt-1 px-2.5 py-1.5 rounded-lg bg-white border border-[#EEDAB8] text-xs font-bold"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setSubMode('none')}
+                      className="py-2 rounded-lg bg-white text-xs font-bold text-[#6B7671]"
+                    >
+                      İptal
+                    </button>
+                    <button
+                      type="button"
+                      disabled={
+                        (me?.cash || 0) + (room.bankerSecret?.stash || 0) < customPrice
+                      }
+                      onClick={() => {
+                        const seller = rivalOwners.some((r) => r.player?.id === targetId)
+                          ? targetId
+                          : rivalOwners[0].player!.id;
+                        onProposeBuyRequest(seller, tile.id, customPrice);
+                        onClose();
+                      }}
+                      className="py-2 rounded-lg bg-[#D4A359] disabled:opacity-40 text-white text-xs font-bold"
+                    >
+                      Teklif Gönder ({customPrice}M)
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {/* Action Buttons */}
               {subMode === 'none' && (
                 <div className="space-y-2 pt-1">
@@ -535,6 +679,45 @@ export const TileModal: React.FC<TileModalProps> = ({
                     >
                       <Handshake className="w-4 h-4" />
                       Ortaklık Teklif Et
+                    </button>
+                  )}
+
+                  {canFullSell && myHolding && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTargetId(otherActivePlayers[0].id);
+                        setCustomPrice(
+                          tile.price
+                            ? Math.round((tile.price * myHolding.percentage) / 100 * 1.15)
+                            : 150
+                        );
+                        setSubMode('full_sale');
+                      }}
+                      className="w-full py-2.5 rounded-xl bg-[#EBF2EE] hover:bg-[#DCEAE2] text-[#3B5B4E] text-xs font-extrabold flex items-center justify-center gap-1.5 border border-[#C8DED2]"
+                    >
+                      <Tag className="w-4 h-4" />
+                      Tapunu / Hisseni Oyuncuya Sat (%{myHolding.percentage})
+                    </button>
+                  )}
+
+                  {canBuyFromRival && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const first = rivalOwners[0];
+                        setTargetId(first.player!.id);
+                        setCustomPrice(
+                          tile.price
+                            ? Math.round((tile.price * first.holding.percentage) / 100 * 1.25)
+                            : 200
+                        );
+                        setSubMode('buy_request');
+                      }}
+                      className="w-full py-2.5 rounded-xl bg-[#FBF3E4] hover:bg-[#F5E6C8] text-[#8A6120] text-xs font-extrabold flex items-center justify-center gap-1.5 border border-[#EEDAB8]"
+                    >
+                      <Coins className="w-4 h-4" />
+                      Satın Alma Teklifi Gönder (Tapuyu İste)
                     </button>
                   )}
 
