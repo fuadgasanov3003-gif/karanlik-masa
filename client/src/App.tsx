@@ -749,10 +749,10 @@ export default function App() {
     );
   };
 
-  // Compact horizontal "Oyuncu Önü" dock placed directly below the centered 11x11 board on Desktop
-  // Order: [ Balance & Role ] | [ Ortaklık • Fısılda • Denetle ] | [ ZAR AT / TURU BİTİR (Right-hand ergonomic!) ]
+  // Compact horizontal "Oyuncu Önü" dock placed directly below the centered 1:1 square board on Desktop
+  // Width matches the exact square board width (w-full inside center column!)
   const desktopPlayerDock = (
-    <div className="w-full max-w-[860px] bg-white rounded-2xl px-3.5 py-2.5 border border-[#E8E1D5] shadow-sm space-y-2 shrink-0">
+    <div className="w-full bg-white rounded-2xl px-3 py-2 border border-[#E8E1D5] shadow-sm space-y-1.5 shrink-0">
       {/* Unowned Property / Auction Quick Opportunity Banner */}
       {isMyTurn && room.turnPhase === 'post_roll' && (() => {
         const standingTile = room.tiles[currentPlayer.position];
@@ -821,12 +821,12 @@ export default function App() {
       })()}
 
       {/* Main Single-Row Tabletop Cockpit: Balance/Role | Quick Strategy | Primary Turn CTA (Right-Hand Side!) */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2">
         {/* Left: Balance & Role */}
-        <div className="shrink-0 min-w-[120px]">
-          <div className="flex items-baseline gap-1.5">
+        <div className="shrink-0 min-w-[104px]">
+          <div className="flex items-baseline gap-1">
             <span
-              className={`text-lg font-extrabold leading-none ${
+              className={`text-base xl:text-lg font-extrabold leading-none ${
                 (me?.cash ?? 0) < 0 ? 'text-[#D96B6B]' : 'text-[#2C3531]'
               }`}
             >
@@ -834,7 +834,7 @@ export default function App() {
             </span>
             {isBanker && room.bankerSecret && room.bankerSecret.stash > 0 && (
               <span
-                className="px-1.5 py-0.5 rounded-md bg-[#2C3531] text-[#D4A359] text-[10px] font-extrabold"
+                className="px-1.5 py-0.5 rounded-md bg-[#2C3531] text-[#D4A359] text-[9.5px] font-extrabold"
                 title="Gizli Kasa (sadece sen görürsün)"
               >
                 +{room.bankerSecret.stash}M 🔒
@@ -842,7 +842,7 @@ export default function App() {
             )}
           </div>
           {myRoleInfo && (
-            <div className="text-[11px] font-bold text-[#5E6A64] mt-0.5 flex items-center gap-1">
+            <div className="text-[10.5px] font-bold text-[#5E6A64] mt-0.5 flex items-center gap-1">
               <span>{myRoleInfo.badge}</span>
               <span className="truncate">{myRoleInfo.name}</span>
             </div>
@@ -850,14 +850,14 @@ export default function App() {
         </div>
 
         {/* Middle: Quick Strategic Actions (Ortaklık, Fısılda, Denetle) */}
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
             onClick={() => {
               setTradeInitSection('partner');
               openSideSection('trade');
             }}
-            className="px-2.5 xl:px-3 py-2 rounded-xl bg-[#FBF3E4] hover:bg-[#F5E6C8] text-[#8A6120] border border-[#EEDAB8] text-xs font-extrabold flex items-center gap-1.5"
+            className="px-2 xl:px-2.5 py-2 rounded-xl bg-[#FBF3E4] hover:bg-[#F5E6C8] text-[#8A6120] border border-[#EEDAB8] text-[11px] font-extrabold flex items-center gap-1"
             title="Ortaklık Teklif Et"
           >
             <Handshake className="w-3.5 h-3.5 shrink-0" />
@@ -869,7 +869,7 @@ export default function App() {
               setChatInitMode('whisper');
               openSideSection('chat');
             }}
-            className="px-2.5 xl:px-3 py-2 rounded-xl bg-[#FAF7F2] hover:bg-[#EFE9DF] text-[#2C3531] border border-[#E3DACB] text-xs font-extrabold flex items-center gap-1.5"
+            className="px-2 xl:px-2.5 py-2 rounded-xl bg-[#FAF7F2] hover:bg-[#EFE9DF] text-[#2C3531] border border-[#E3DACB] text-[11px] font-extrabold flex items-center gap-1"
             title="Gizli Fısılda"
           >
             <Lock className="w-3.5 h-3.5 shrink-0 text-[#5F8575]" />
@@ -879,7 +879,7 @@ export default function App() {
             type="button"
             disabled={!isMyTurn || isBanker || Boolean(room.rescue)}
             onClick={() => emitAction('audit_banker')}
-            className="px-2.5 xl:px-3 py-2 rounded-xl bg-[#FCECEC] hover:bg-[#F8DADA] disabled:opacity-40 text-[#BD4F4F] border border-[#F2CACA] text-xs font-extrabold flex items-center gap-1.5"
+            className="px-2 xl:px-2.5 py-2 rounded-xl bg-[#FCECEC] hover:bg-[#F8DADA] disabled:opacity-40 text-[#BD4F4F] border border-[#F2CACA] text-[11px] font-extrabold flex items-center gap-1"
             title={
               isBanker
                 ? 'Bankacı kendini denetleyemez'
@@ -894,16 +894,16 @@ export default function App() {
         </div>
 
         {/* Right: Primary Turn Button (ZAR AT / KEFALET / TURU BİTİR — Right-Hand Mouse Zone!) */}
-        <div className="flex-1 flex items-center gap-2 min-w-[190px]">
+        <div className="flex-1 flex items-center gap-1.5 min-w-[165px]">
           {isMyTurn && room.turnPhase === 'waiting_roll' && (me?.jailTurns || 0) > 0 && (
             <button
               type="button"
               onClick={() => emitAction('pay_bail')}
               disabled={((me?.cash || 0) + (room.bankerSecret?.stash || 0)) < 250}
-              className="px-3 py-2.5 rounded-xl bg-[#D4A359] hover:bg-[#B8873D] disabled:opacity-40 text-white text-xs font-extrabold flex items-center justify-center gap-1 shrink-0"
+              className="px-2.5 py-2 rounded-xl bg-[#D4A359] hover:bg-[#B8873D] disabled:opacity-40 text-white text-[11px] font-extrabold flex items-center justify-center gap-1 shrink-0"
             >
-              <Unlock className="w-4 h-4" />
-              250M Kefalet
+              <Unlock className="w-3.5 h-3.5" />
+              250M
             </button>
           )}
 
@@ -911,30 +911,34 @@ export default function App() {
             <button
               type="button"
               onClick={() => emitAction('roll_dice')}
-              className="flex-1 py-2.5 px-4 rounded-xl bg-[#5F8575] hover:bg-[#4B6B5E] active:scale-[0.99] text-white text-sm font-extrabold shadow-sm flex items-center justify-center gap-2 transition-all"
+              className="flex-1 py-2 px-3 rounded-xl bg-[#5F8575] hover:bg-[#4B6B5E] active:scale-[0.99] text-white text-xs xl:text-sm font-extrabold shadow-sm flex items-center justify-center gap-1.5 transition-all"
             >
-              <Dices className="w-5 h-5" />
-              {(me?.jailTurns || 0) > 0
-                ? `ÇİFT ZARLA ÇIK (${me?.jailTurns} TUR)`
-                : 'ZAR AT (2 ZAR)'}
+              <Dices className="w-4 h-4 xl:w-5 xl:h-5 shrink-0" />
+              <span className="truncate">
+                {(me?.jailTurns || 0) > 0
+                  ? `ÇİFT ZARLA ÇIK (${me?.jailTurns})`
+                  : 'ZAR AT (2 ZAR)'}
+              </span>
             </button>
           ) : isMyTurn && room.turnPhase === 'post_roll' && room.doubleBonusRoll ? (
             <button
               type="button"
               onClick={() => emitAction('roll_dice')}
-              className="flex-1 py-2.5 px-4 rounded-xl bg-[#D4A359] hover:bg-[#B8873D] active:scale-[0.99] text-white text-sm font-extrabold shadow-sm flex items-center justify-center gap-2 transition-all"
+              className="flex-1 py-2 px-3 rounded-xl bg-[#D4A359] hover:bg-[#B8873D] active:scale-[0.99] text-white text-xs xl:text-sm font-extrabold shadow-sm flex items-center justify-center gap-1.5 transition-all"
             >
-              <Dices className="w-5 h-5" />
-              ÇİFT ATTIN! TEKRAR AT ({me?.consecutiveDoubles || 1}/3)
+              <Dices className="w-4 h-4 xl:w-5 xl:h-5 shrink-0" />
+              <span className="truncate">
+                ÇİFT! TEKRAR AT ({me?.consecutiveDoubles || 1}/3)
+              </span>
             </button>
           ) : isMyTurn && room.turnPhase === 'post_roll' ? (
             <button
               type="button"
               onClick={() => emitAction('end_turn')}
-              className="flex-1 py-2.5 px-4 rounded-xl bg-[#2C3531] hover:bg-[#1E2522] active:scale-[0.99] text-white text-sm font-extrabold shadow-sm flex items-center justify-center gap-2 transition-all"
+              className="flex-1 py-2 px-3 rounded-xl bg-[#2C3531] hover:bg-[#1E2522] active:scale-[0.99] text-white text-xs xl:text-sm font-extrabold shadow-sm flex items-center justify-center gap-1.5 transition-all"
             >
-              <CheckCircle2 className="w-5 h-5 text-[#D4A359]" />
-              TURU BİTİR
+              <CheckCircle2 className="w-4 h-4 xl:w-5 xl:h-5 text-[#D4A359] shrink-0" />
+              <span>TURU BİTİR</span>
             </button>
           ) : (
             <div className="flex-1 py-2 px-3 rounded-xl bg-[#FAF7F2] border border-[#E8E1D5] flex items-center justify-between gap-2 min-w-0">
@@ -1119,8 +1123,8 @@ export default function App() {
           </div>
         </header>
 
-        {/* MAIN CONTENT AREA: Mobile 5-Tab Flow (<1024px) + Desktop 3-Column Centered Tabletop (>=1024px) */}
-        <main className="flex-1 min-h-0 px-1.5 sm:px-3 pt-2 pb-20 lg:p-3 lg:pb-3 overflow-y-auto lg:overflow-hidden lg:grid lg:grid-cols-[245px_minmax(0,1fr)_315px] xl:grid-cols-[275px_minmax(0,1fr)_355px] lg:gap-3.5">
+        {/* MAIN CONTENT AREA: Mobile 5-Tab Flow (<1024px) + Symmetric 1:1 Square Desktop Tabletop (>=1024px) */}
+        <main className="flex-1 min-h-0 px-1.5 sm:px-3 pt-2 pb-20 lg:px-3.5 lg:py-2.5 overflow-y-auto lg:overflow-hidden lg:grid desktop-tabletop-grid lg:gap-3.5">
           {/* MOBILE VIEW (< 1024px) — 100% untouched vertical flow */}
           <div className="lg:hidden space-y-2.5">
             {activeTab === 'map' && (
@@ -1212,8 +1216,8 @@ export default function App() {
             </div>
           </aside>
 
-          {/* DESKTOP CENTER COLUMN (>= 1024px): Clean Centered 11x11 Board + "Oyuncu Önü" Dock Directly Below */}
-          <section className="hidden lg:flex flex-col items-center justify-between gap-2.5 min-h-0 h-full overflow-hidden">
+          {/* DESKTOP CENTER COLUMN (>= 1024px): True 1:1 Square 11x11 Board + Aligned "Oyuncu Önü" Dock */}
+          <section className="hidden lg:flex flex-col items-center justify-between gap-2 min-h-0 h-full overflow-hidden">
             <div className="flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden">
               <BoardGrid
                 room={room}

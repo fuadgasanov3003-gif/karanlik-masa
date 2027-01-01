@@ -49,8 +49,8 @@ export const BoardGrid: React.FC<BoardGridProps> = ({
   }
 
   return (
-    <div className="w-full lg:w-full lg:max-w-[860px] lg:h-full lg:max-h-full lg:mx-auto bg-[#EDE6DA] p-1 lg:p-1.5 rounded-2xl shadow-inner border border-[#E2D9C9]">
-      <div className="grid grid-cols-11 gap-[2px] lg:gap-1 w-full board-grid-11">
+    <div className="w-full lg:w-auto lg:h-full desktop-board-square lg:mx-auto bg-[#EDE6DA] p-1 lg:p-1.5 rounded-2xl shadow-inner border border-[#E2D9C9]">
+      <div className="grid grid-cols-11 gap-[2px] lg:gap-[3px] w-full board-grid-11">
         {/* 40 Symmetrical Perimeter Tiles (9 middle tiles per side + 4 corners) */}
         {room.tiles.map((tile) => {
           const { row, col } = getTileGridPosition(tile.id);
@@ -118,24 +118,24 @@ export const BoardGrid: React.FC<BoardGridProps> = ({
                 </div>
               )}
 
-              {/* Tile Name & Icon — full unwrapped multi-line legibility on desktop! */}
-              <div className="flex-1 flex flex-col items-center justify-center min-h-0 px-[0.5px] gap-[1px] lg:gap-0.5">
+              {/* Tile Name & Icon — full crisp legibility inside true 1:1 square tiles on desktop! */}
+              <div className="flex-1 flex flex-col items-center justify-center min-h-0 px-[0.5px] gap-[1px]">
                 {TILE_ICONS[tile.type] && (
                   <span
                     className={`leading-none shrink-0 ${
                       tile.type === 'transit'
-                        ? 'text-[7.5px] lg:text-[10px]'
-                        : 'text-[7.5px] lg:text-xs'
+                        ? 'text-[7.5px] lg:text-[9.5px]'
+                        : 'text-[7.5px] lg:text-[11px]'
                     }`}
                   >
                     {TILE_ICONS[tile.type]}
                   </span>
                 )}
                 <span
-                  className={`leading-[1.02] lg:leading-[1.08] font-bold text-center text-[#2C3531] w-full truncate lg:whitespace-normal lg:overflow-visible lg:text-clip lg:break-words ${
+                  className={`leading-[1.02] lg:leading-[1.06] font-bold text-center text-[#2C3531] w-full truncate lg:whitespace-normal lg:overflow-visible lg:text-clip lg:break-normal ${
                     isCorner
-                      ? 'text-[5.8px] lg:text-[9.5px] xl:text-[10px]'
-                      : 'text-[5.6px] lg:text-[9px] xl:text-[10px] tracking-tighter lg:tracking-normal'
+                      ? 'text-[5.8px] lg:text-[8.8px] xl:text-[9.5px] lg:tracking-[-0.02em]'
+                      : 'text-[5.6px] lg:text-[8.5px] xl:text-[9.2px] tracking-tighter lg:tracking-[-0.02em]'
                   }`}
                 >
                   <span className="lg:hidden">{displayLabel}</span>
@@ -154,12 +154,12 @@ export const BoardGrid: React.FC<BoardGridProps> = ({
                     🏨
                   </span>
                 ) : tile.houses > 0 ? (
-                  <span className="flex items-center text-[5.8px] lg:text-[9.5px] leading-none font-extrabold text-[#5F8575]">
+                  <span className="flex items-center text-[5.8px] lg:text-[9px] leading-none font-extrabold text-[#5F8575]">
                     <Home className="w-[6.5px] h-[6.5px] lg:w-2.5 lg:h-2.5 mr-[0.5px] fill-current" />
                     {tile.houses}
                   </span>
                 ) : tile.price ? (
-                  <span className="text-[5.4px] lg:text-[9px] leading-none font-bold text-[#7A847F]">
+                  <span className="text-[5.4px] lg:text-[8.5px] leading-none font-bold text-[#7A847F]">
                     {tile.price}M
                   </span>
                 ) : (
