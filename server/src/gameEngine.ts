@@ -189,8 +189,8 @@ export function pushNews(
     category,
     timestamp: Date.now(),
   });
-  if (room.news.length > 60) {
-    room.news.length = 60;
+  if (room.news.length > 200) {
+    room.news.length = 200;
   }
 }
 

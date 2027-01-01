@@ -1,5 +1,5 @@
 import React from 'react';
-import { Home } from 'lucide-react';
+import { Home, ScrollText } from 'lucide-react';
 import { getTileGridPosition } from '@shared/board';
 import { PlayerState, RoomPublicState, TileState } from '@shared/types';
 
@@ -9,6 +9,7 @@ interface BoardGridProps {
   diceAnimating: boolean;
   onSelectTile: (tile: TileState) => void;
   onBuyTile: (tileId: number, isAuction?: boolean) => void;
+  onOpenNewsArchive?: () => void;
 }
 
 const TILE_ICONS: Record<TileState['type'], string> = {
@@ -32,6 +33,7 @@ export const BoardGrid: React.FC<BoardGridProps> = ({
   displayPositions,
   diceAnimating,
   onSelectTile,
+  onOpenNewsArchive,
 }) => {
   const currentPlayer = room.players[room.currentTurnIndex];
   const recentNews = room.news.slice(0, 5);
@@ -47,7 +49,7 @@ export const BoardGrid: React.FC<BoardGridProps> = ({
   }
 
   return (
-    <div className="w-full lg:w-auto lg:h-full lg:max-h-full lg:max-w-full lg:aspect-square lg:mx-auto bg-[#EDE6DA] p-1 lg:p-1.5 rounded-2xl shadow-inner border border-[#E2D9C9]">
+    <div className="w-full lg:w-full lg:max-w-[860px] lg:h-full lg:max-h-full lg:mx-auto bg-[#EDE6DA] p-1 lg:p-1.5 rounded-2xl shadow-inner border border-[#E2D9C9]">
       <div className="grid grid-cols-11 gap-[2px] lg:gap-1 w-full board-grid-11">
         {/* 40 Symmetrical Perimeter Tiles (9 middle tiles per side + 4 corners) */}
         {room.tiles.map((tile) => {
@@ -63,6 +65,7 @@ export const BoardGrid: React.FC<BoardGridProps> = ({
 
           const isCorner = tile.id % 10 === 0;
           const displayLabel = tile.shortName || tile.name;
+          const hasFooter = Boolean(tile.price || tile.houses > 0);
 
           const tileBg =
             tile.type === 'start'
@@ -85,48 +88,54 @@ export const BoardGrid: React.FC<BoardGridProps> = ({
               type="button"
               onClick={() => onSelectTile(tile)}
               style={{ gridRow: row, gridColumn: col }}
-              className={`relative rounded-[5px] lg:rounded-lg ${tileBg} border overflow-hidden flex flex-col justify-between p-[1.5px] lg:p-1 text-left transition-all active:scale-95 lg:hover:border-[#5F8575] lg:hover:shadow-sm ${
+              className={`relative rounded-[5px] lg:rounded-lg ${tileBg} border overflow-hidden flex flex-col justify-between p-[1.5px] lg:px-1 lg:py-[2px] text-left transition-all active:scale-95 lg:hover:border-[#5F8575] lg:hover:shadow-sm ${
                 isCurrentFocus
                   ? 'border-[#5F8575] ring-2 ring-[#5F8575]/55 z-10'
                   : 'border-[#DFD6C7]'
               }`}
               title={`${tile.name}${tile.price ? ` (${tile.price}M)` : ''}`}
             >
-              {/* Color bar */}
+              {/* Color bar (only for districts/transits so icon tiles keep full vertical room) */}
               {tile.colorHex ? (
                 <div
-                  className="w-full h-[4px] lg:h-[7px] rounded-t-xs shrink-0"
+                  className="w-full h-[4px] lg:h-[5px] rounded-t-xs shrink-0"
                   style={{ backgroundColor: tile.colorHex }}
                 />
               ) : (
-                <div className="h-[1px] shrink-0" />
+                <div className="h-[1px] lg:hidden shrink-0" />
               )}
 
               {/* Owner indicator dots top-right */}
               {ownerColors.length > 0 && (
-                <div className="absolute top-[5px] lg:top-[10px] right-[1.5px] lg:right-1 flex -space-x-0.5 pointer-events-none">
+                <div className="absolute top-[5px] lg:top-[8px] right-[1.5px] lg:right-1 flex -space-x-0.5 pointer-events-none">
                   {ownerColors.map((hex, i) => (
                     <span
                       key={i}
-                      className="w-[6px] h-[6px] lg:w-2.5 lg:h-2.5 rounded-full border border-white shadow-xs"
+                      className="w-[6px] h-[6px] lg:w-2 lg:h-2 rounded-full border border-white shadow-xs"
                       style={{ backgroundColor: hex }}
                     />
                   ))}
                 </div>
               )}
 
-              {/* Tile Name & Icon */}
-              <div className="flex-1 flex flex-col items-center justify-center min-h-0 px-[0.5px]">
+              {/* Tile Name & Icon — full unwrapped multi-line legibility on desktop! */}
+              <div className="flex-1 flex flex-col items-center justify-center min-h-0 px-[0.5px] gap-[1px] lg:gap-0.5">
                 {TILE_ICONS[tile.type] && (
-                  <span className="text-[7.5px] lg:text-sm leading-none">
+                  <span
+                    className={`leading-none shrink-0 ${
+                      tile.type === 'transit'
+                        ? 'text-[7.5px] lg:text-[10px]'
+                        : 'text-[7.5px] lg:text-xs'
+                    }`}
+                  >
                     {TILE_ICONS[tile.type]}
                   </span>
                 )}
                 <span
-                  className={`leading-[1.02] lg:leading-tight font-bold text-center text-[#2C3531] w-full truncate ${
+                  className={`leading-[1.02] lg:leading-[1.08] font-bold text-center text-[#2C3531] w-full truncate lg:whitespace-normal lg:overflow-visible lg:text-clip lg:break-words ${
                     isCorner
-                      ? 'text-[5.8px] lg:text-[10px]'
-                      : 'text-[5.6px] lg:text-[9.5px] tracking-tighter lg:tracking-tight'
+                      ? 'text-[5.8px] lg:text-[9.5px] xl:text-[10px]'
+                      : 'text-[5.6px] lg:text-[9px] xl:text-[10px] tracking-tighter lg:tracking-normal'
                   }`}
                 >
                   <span className="lg:hidden">{displayLabel}</span>
@@ -134,19 +143,23 @@ export const BoardGrid: React.FC<BoardGridProps> = ({
                 </span>
               </div>
 
-              {/* Price or Houses / Hotel */}
-              <div className="w-full flex items-center justify-between px-[1px] min-h-[8px] lg:min-h-[14px]">
+              {/* Price or Houses / Hotel (hidden on desktop when empty so special tiles never clip!) */}
+              <div
+                className={`w-full flex items-center justify-between px-[1px] min-h-[8px] lg:min-h-0 ${
+                  hasFooter ? '' : 'lg:hidden'
+                }`}
+              >
                 {tile.houses === 5 ? (
-                  <span className="flex items-center text-[6px] lg:text-[11px] font-extrabold text-[#B8873D]">
+                  <span className="flex items-center text-[6px] lg:text-[10px] leading-none font-extrabold text-[#B8873D]">
                     🏨
                   </span>
                 ) : tile.houses > 0 ? (
-                  <span className="flex items-center text-[5.8px] lg:text-[10px] font-extrabold text-[#5F8575]">
-                    <Home className="w-[6.5px] h-[6.5px] lg:w-3 lg:h-3 mr-[0.5px] fill-current" />
+                  <span className="flex items-center text-[5.8px] lg:text-[9.5px] leading-none font-extrabold text-[#5F8575]">
+                    <Home className="w-[6.5px] h-[6.5px] lg:w-2.5 lg:h-2.5 mr-[0.5px] fill-current" />
                     {tile.houses}
                   </span>
                 ) : tile.price ? (
-                  <span className="text-[5.4px] lg:text-[9.5px] font-bold text-[#7A847F]">
+                  <span className="text-[5.4px] lg:text-[9px] leading-none font-bold text-[#7A847F]">
                     {tile.price}M
                   </span>
                 ) : (
@@ -156,11 +169,11 @@ export const BoardGrid: React.FC<BoardGridProps> = ({
 
               {/* Player Pawns tucked bottom-right */}
               {occupants.length > 0 && (
-                <div className="absolute bottom-[1px] lg:bottom-1 right-[1px] lg:right-1 flex -space-x-1.5 lg:-space-x-2 pointer-events-none">
+                <div className="absolute bottom-[1px] lg:bottom-0.5 right-[1px] lg:right-0.5 flex -space-x-1.5 lg:-space-x-2 pointer-events-none">
                   {occupants.map((p) => (
                     <span
                       key={p.id}
-                      className={`w-[13px] h-[13px] lg:w-6 lg:h-6 rounded-full flex items-center justify-center text-[7.5px] lg:text-sm bg-white shadow-md border-[1.5px] lg:border-2 ${
+                      className={`w-[13px] h-[13px] lg:w-5 lg:h-5 rounded-full flex items-center justify-center text-[7.5px] lg:text-xs bg-white shadow-md border-[1.5px] lg:border-2 ${
                         p.id === currentPlayer?.id ? 'animate-pawn-hop scale-105 z-10' : ''
                       }`}
                       style={{ borderColor: p.color }}
@@ -254,15 +267,27 @@ export const BoardGrid: React.FC<BoardGridProps> = ({
             )}
           </div>
 
-          {/* Bottom: Live News Feed (3 items on mobile, 5 items on desktop) */}
+          {/* Bottom: Live News Feed (3 items on mobile, 5 items on desktop) + Full Archive Button */}
           <div className="bg-white rounded-xl border border-[#E8E1D5] p-2 lg:p-3 space-y-1 lg:space-y-1.5">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <span className="text-[9px] lg:text-[11px] font-extrabold uppercase tracking-wider text-[#D4A359]">
                 Canlı Haber Bandı
               </span>
-              <span className="text-[9px] lg:text-[10px] font-bold text-[#9C9488]">
-                11×11 • 40 Kare
-              </span>
+              {onOpenNewsArchive ? (
+                <button
+                  type="button"
+                  onClick={onOpenNewsArchive}
+                  className="px-2 py-0.5 rounded-lg bg-[#FAF7F2] hover:bg-[#EFE9DF] border border-[#E3DACB] text-[9px] lg:text-[11px] font-extrabold text-[#5F8575] flex items-center gap-1 transition-colors"
+                  title="Tüm geçmiş haberleri tam metin oku"
+                >
+                  <ScrollText className="w-2.5 h-2.5 lg:w-3 lg:h-3" />
+                  Arşiv ({room.news.length})
+                </button>
+              ) : (
+                <span className="text-[9px] lg:text-[10px] font-bold text-[#9C9488]">
+                  11×11 • 40 Kare
+                </span>
+              )}
             </div>
             <div className="space-y-1">
               {recentNews.length === 0 ? (
@@ -273,9 +298,9 @@ export const BoardGrid: React.FC<BoardGridProps> = ({
                 recentNews.map((item, idx) => (
                   <p
                     key={item.id}
-                    className={`text-[9.5px] lg:text-xs leading-snug line-clamp-1 ${
-                      idx >= 3 ? 'hidden lg:block ' : ''
-                    }${
+                    className={`text-[9.5px] lg:text-xs leading-snug ${
+                      idx === 0 ? 'line-clamp-1 lg:line-clamp-2 ' : 'line-clamp-1 '
+                    }${idx >= 3 ? 'hidden lg:block ' : ''}${
                       idx === 0
                         ? 'font-bold text-[#2C3531]'
                         : 'font-medium text-[#7A847F] border-t border-[#F4EFE7] pt-0.5'

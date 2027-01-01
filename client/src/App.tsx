@@ -46,6 +46,7 @@ import { CardModal } from './components/CardModal';
 import { AuditResultModal } from './components/AuditResultModal';
 import { GameOverScreen } from './components/GameOverScreen';
 import { FloatingReactions } from './components/FloatingReactions';
+import { NewsArchiveModal } from './components/NewsArchiveModal';
 
 type NavTab = 'map' | 'trade' | 'properties' | 'chat' | 'menu';
 type SideTab = Exclude<NavTab, 'map'>;
@@ -60,6 +61,7 @@ export default function App() {
   const [chatInitMode, setChatInitMode] = useState<'public' | 'whisper'>('public');
   const [selectedTileId, setSelectedTileId] = useState<number | null>(null);
   const [bankerDrawerOpen, setBankerDrawerOpen] = useState(false);
+  const [newsArchiveOpen, setNewsArchiveOpen] = useState(false);
   const [muted, setMuted] = useState(soundEngine.isMuted());
   const [toast, setToast] = useState<{ text: string; type: 'info' | 'error' } | null>(null);
   const [lanIps, setLanIps] = useState<string[]>([]);
@@ -748,8 +750,9 @@ export default function App() {
   };
 
   // Compact horizontal "Oyuncu Önü" dock placed directly below the centered 11x11 board on Desktop
+  // Order: [ Balance & Role ] | [ Ortaklık • Fısılda • Denetle ] | [ ZAR AT / TURU BİTİR (Right-hand ergonomic!) ]
   const desktopPlayerDock = (
-    <div className="w-full max-w-[760px] bg-white rounded-2xl px-3.5 py-2.5 border border-[#E8E1D5] shadow-sm space-y-2 shrink-0">
+    <div className="w-full max-w-[860px] bg-white rounded-2xl px-3.5 py-2.5 border border-[#E8E1D5] shadow-sm space-y-2 shrink-0">
       {/* Unowned Property / Auction Quick Opportunity Banner */}
       {isMyTurn && room.turnPhase === 'post_roll' && (() => {
         const standingTile = room.tiles[currentPlayer.position];
@@ -817,10 +820,10 @@ export default function App() {
         );
       })()}
 
-      {/* Main Single-Row Tabletop Cockpit: Balance/Role | Primary Turn CTA | Quick Strategy & Reactions */}
+      {/* Main Single-Row Tabletop Cockpit: Balance/Role | Quick Strategy | Primary Turn CTA (Right-Hand Side!) */}
       <div className="flex items-center gap-3">
         {/* Left: Balance & Role */}
-        <div className="shrink-0 min-w-[125px]">
+        <div className="shrink-0 min-w-[120px]">
           <div className="flex items-baseline gap-1.5">
             <span
               className={`text-lg font-extrabold leading-none ${
@@ -846,8 +849,52 @@ export default function App() {
           )}
         </div>
 
-        {/* Center: Primary Turn Button (ZAR AT / KEFALET / TURU BİTİR) */}
-        <div className="flex-1 flex items-center gap-2 min-w-0">
+        {/* Middle: Quick Strategic Actions (Ortaklık, Fısılda, Denetle) */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setTradeInitSection('partner');
+              openSideSection('trade');
+            }}
+            className="px-2.5 xl:px-3 py-2 rounded-xl bg-[#FBF3E4] hover:bg-[#F5E6C8] text-[#8A6120] border border-[#EEDAB8] text-xs font-extrabold flex items-center gap-1.5"
+            title="Ortaklık Teklif Et"
+          >
+            <Handshake className="w-3.5 h-3.5 shrink-0" />
+            <span>Ortaklık</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setChatInitMode('whisper');
+              openSideSection('chat');
+            }}
+            className="px-2.5 xl:px-3 py-2 rounded-xl bg-[#FAF7F2] hover:bg-[#EFE9DF] text-[#2C3531] border border-[#E3DACB] text-xs font-extrabold flex items-center gap-1.5"
+            title="Gizli Fısılda"
+          >
+            <Lock className="w-3.5 h-3.5 shrink-0 text-[#5F8575]" />
+            <span>Fısılda</span>
+          </button>
+          <button
+            type="button"
+            disabled={!isMyTurn || isBanker || Boolean(room.rescue)}
+            onClick={() => emitAction('audit_banker')}
+            className="px-2.5 xl:px-3 py-2 rounded-xl bg-[#FCECEC] hover:bg-[#F8DADA] disabled:opacity-40 text-[#BD4F4F] border border-[#F2CACA] text-xs font-extrabold flex items-center gap-1.5"
+            title={
+              isBanker
+                ? 'Bankacı kendini denetleyemez'
+                : !isMyTurn
+                ? 'Sadece kendi sıranda denetleyebilirsin'
+                : 'Bankacı son 3 turda para çaldıysa yakala!'
+            }
+          >
+            <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+            <span>Denetle</span>
+          </button>
+        </div>
+
+        {/* Right: Primary Turn Button (ZAR AT / KEFALET / TURU BİTİR — Right-Hand Mouse Zone!) */}
+        <div className="flex-1 flex items-center gap-2 min-w-[190px]">
           {isMyTurn && room.turnPhase === 'waiting_roll' && (me?.jailTurns || 0) > 0 && (
             <button
               type="button"
@@ -868,7 +915,7 @@ export default function App() {
             >
               <Dices className="w-5 h-5" />
               {(me?.jailTurns || 0) > 0
-                ? `ÇİFT ZARLA ÇIKMAYI DENE (${me?.jailTurns} TUR)`
+                ? `ÇİFT ZARLA ÇIK (${me?.jailTurns} TUR)`
                 : 'ZAR AT (2 ZAR)'}
             </button>
           ) : isMyTurn && room.turnPhase === 'post_roll' && room.doubleBonusRoll ? (
@@ -878,7 +925,7 @@ export default function App() {
               className="flex-1 py-2.5 px-4 rounded-xl bg-[#D4A359] hover:bg-[#B8873D] active:scale-[0.99] text-white text-sm font-extrabold shadow-sm flex items-center justify-center gap-2 transition-all"
             >
               <Dices className="w-5 h-5" />
-              ÇİFT ATTIN! TEKRAR ZAR AT ({me?.consecutiveDoubles || 1}/3)
+              ÇİFT ATTIN! TEKRAR AT ({me?.consecutiveDoubles || 1}/3)
             </button>
           ) : isMyTurn && room.turnPhase === 'post_roll' ? (
             <button
@@ -911,69 +958,6 @@ export default function App() {
                 )}
             </div>
           )}
-        </div>
-
-        {/* Right: Quick Strategy + Compact Reactions */}
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => {
-              setTradeInitSection('partner');
-              openSideSection('trade');
-            }}
-            className="px-2.5 py-2 rounded-xl bg-[#FBF3E4] hover:bg-[#F5E6C8] text-[#8A6120] border border-[#EEDAB8] text-[11px] font-extrabold flex items-center gap-1"
-            title="Ortaklık Teklif Et"
-          >
-            <Handshake className="w-3.5 h-3.5" />
-            <span className="hidden xl:inline">Ortaklık</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setChatInitMode('whisper');
-              openSideSection('chat');
-            }}
-            className="px-2.5 py-2 rounded-xl bg-[#FAF7F2] hover:bg-[#EFE9DF] text-[#2C3531] border border-[#E3DACB] text-[11px] font-extrabold flex items-center gap-1"
-            title="Gizli Fısılda"
-          >
-            <Lock className="w-3.5 h-3.5 text-[#5F8575]" />
-            <span className="hidden xl:inline">Fısılda</span>
-          </button>
-          <button
-            type="button"
-            disabled={!isMyTurn || isBanker || Boolean(room.rescue)}
-            onClick={() => emitAction('audit_banker')}
-            className="px-2.5 py-2 rounded-xl bg-[#FCECEC] hover:bg-[#F8DADA] disabled:opacity-40 text-[#BD4F4F] border border-[#F2CACA] text-[11px] font-extrabold flex items-center gap-1"
-            title={
-              isBanker
-                ? 'Bankacı kendini denetleyemez'
-                : !isMyTurn
-                ? 'Sadece kendi sıranda denetleyebilirsin'
-                : 'Bankacı son 3 turda para çaldıysa yakala!'
-            }
-          >
-            <ShieldAlert className="w-3.5 h-3.5" />
-            <span>Denetle</span>
-          </button>
-          <div className="hidden 2xl:flex items-center gap-0.5 pl-1 border-l border-[#EAE2D6]">
-            {(
-              [
-                ['clap', '👏'],
-                ['tomato', '🍅'],
-                ['money', '💸'],
-                ['spy', '🕵️'],
-              ] as [ReactionType, string][]
-            ).map(([type, emoji]) => (
-              <button
-                key={type}
-                type="button"
-                onClick={() => handleSendReaction(type)}
-                className="w-7 h-7 rounded-lg bg-[#FAF7F2] hover:bg-[#EFE9DF] border border-[#E8E1D5] text-sm flex items-center justify-center active:scale-90 transition-transform"
-              >
-                {emoji}
-              </button>
-            ))}
-          </div>
         </div>
       </div>
     </div>
@@ -1149,6 +1133,7 @@ export default function App() {
                   onBuyTile={(tileId, isAuction) =>
                     emitAction('buy_tile', { tileId, isAuction })
                   }
+                  onOpenNewsArchive={() => setNewsArchiveOpen(true)}
                 />
                 {turnControlsCard}
               </>
@@ -1238,6 +1223,7 @@ export default function App() {
                 onBuyTile={(tileId, isAuction) =>
                   emitAction('buy_tile', { tileId, isAuction })
                 }
+                onOpenNewsArchive={() => setNewsArchiveOpen(true)}
               />
             </div>
             {desktopPlayerDock}
@@ -1461,6 +1447,12 @@ export default function App() {
             onDismiss={() => setDismissedAuditKey(auditKey)}
           />
         )}
+
+        <NewsArchiveModal
+          open={newsArchiveOpen}
+          news={room.news}
+          onClose={() => setNewsArchiveOpen(false)}
+        />
 
         <FloatingReactions items={reactions} />
 
